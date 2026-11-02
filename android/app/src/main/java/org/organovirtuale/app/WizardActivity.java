@@ -26,6 +26,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   private static final int KIND_ENCLOSURE = 1;
   private static final int KIND_TOE = 2;
   private static final int KIND_GC = 3;
+  private static final int KIND_CRESCENDO = 4;
 
   private static final class Step {
     final int kind;
@@ -39,6 +40,22 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       this.index = index;
       this.title = title;
       this.instruction = instruction;
+    }
+
+    /** Preference key of the assignment */
+    String key() {
+      return kind == KIND_KEYBOARD
+          ? MidiMapping.keyboardKey(index)
+          : kind == KIND_ENCLOSURE
+              ? MidiMapping.enclosureKey(index)
+              : kind == KIND_TOE
+                  ? MidiMapping.toeStudKey(index)
+                  : kind == KIND_CRESCENDO ? MidiMapping.CRESCENDO_KEY : MidiMapping.GC_KEY;
+    }
+
+    /** Learns a continuous controller (an expression pedal) */
+    boolean isPedal() {
+      return kind == KIND_ENCLOSURE || kind == KIND_CRESCENDO;
     }
   }
 
@@ -77,6 +94,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     MidiMapping.get(this).setLearner(this);
     MidiHub.get(this).rescan();
     mIsPolling = true;
+    mUi.removeCallbacks(mPoll);
     mUi.post(mPoll);
   }
 
@@ -139,12 +157,28 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
               KIND_ENCLOSURE,
               e.optInt("id"),
               "Pedale d'espressione: " + e.optString("name"),
-              "Muovi lentamente il pedale d'espressione da tutto chiuso a tutto aperto."
-                  + " Sulla Behringer FCB1010 di solito è il pedale A (il B per il secondo pedale)."
-                  + " Il pedale invia segnali solo se è attivo nel preset selezionato: se non succede"
-                  + " nulla, premi prima uno dei pulsanti 1-10 della FCB1010 e riprova.");
+              "Muovi lentamente il pedale d'espressione che deve aprire e chiudere questa cassa."
+                  + " Sulla Behringer FCB1010 di solito è il pedale A."
+                  + "\n\nSe questa cassa non deve avere un pedale, tocca «Azzera» e poi «Salta»: resterà"
+                  + " aperta del tutto e potrai regolarla con il cursore nella schermata dell'organo.");
 
       s.source = map.enclosure(e.optInt("id"));
+      mSteps.add(s);
+    }
+    if (d.optInt("crescendoSteps", 0) > 0) {
+      Step s =
+          new Step(
+              KIND_CRESCENDO,
+              0,
+              "Staffa del crescendo",
+              "Muovi lentamente il pedale che vuoi usare come crescendo, da tutto indietro a tutto avanti."
+                  + " Avanzando aggiunge i registri dal più dolce al più forte ("
+                  + d.optInt("crescendoSteps") + " passi); tornando indietro li toglie."
+                  + " Sulla Behringer FCB1010 di solito è il pedale B."
+                  + "\n\nNon usare lo stesso pedale di una cassa espressiva: se serve, torna indietro e"
+                  + " tocca «Azzera» su quel passo.");
+
+      s.source = map.crescendo();
       mSteps.add(s);
     }
     for (int i = 0; gens != null && i < gens.length() && i < MidiMapping.MAX_TOE_STUDS; i++) {
@@ -202,7 +236,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     LinearLayout row1 = Ui.row(this);
 
     mBack = Ui.button(this, "« Indietro");
-    mRepeat = Ui.button(this, "Rileva di nuovo");
+    mRepeat = Ui.button(this, "Azzera");
     mSkip = Ui.button(this, "Salta »");
     mBack.setOnClickListener(v -> go(mPos - 1));
     mRepeat.setOnClickListener(
@@ -291,7 +325,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     if (s.kind == KIND_KEYBOARD && isNoteOn) {
       owner = findOwner(device, ch, MidiMapping.TYPE_NOTE, d1, mPos);
       if (owner < 0) found = new MidiMapping.Source(device, ch, MidiMapping.TYPE_NOTE, -1);
-    } else if (s.kind == KIND_ENCLOSURE && isUsableCc) {
+    } else if (s.isPedal() && isUsableCc) {
       owner = findOwner(device, ch, MidiMapping.TYPE_CC, d1, mPos);
       if (owner < 0) found = new MidiMapping.Source(device, ch, MidiMapping.TYPE_CC, d1);
     } else if (s.kind == KIND_TOE || s.kind == KIND_GC) {
@@ -302,7 +336,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
         if (owner < 0) found = new MidiMapping.Source(device, ch, t, d1);
       }
     }
-    if (owner >= 0 && !(s.kind == KIND_ENCLOSURE && type == 0xB0)) {
+    if (owner >= 0) {
       mStatus.setTextColor(0xFFFF8A80);
       mStatus.setText("Ignorato: questo segnale è già assegnato a \"" + mSteps.get(owner).title + "\".");
     }
@@ -312,7 +346,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       mStatus.setTextColor(0xFF9BE39B);
       mStatus.setText("Rilevato: " + found.describe());
       mIsAdvancing = true;
-      mUi.postDelayed(() -> go(mPos + 1), s.kind == KIND_ENCLOSURE ? 1500 : 700);
+      mUi.postDelayed(() -> go(mPos + 1), s.isPedal() ? 1500 : 700);
     }
   }
 
@@ -325,13 +359,13 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       msg = "Il segnale arriva da «" + device + "», ma è un comando a pedale, non una nota: in questo passo"
           + " serve un tasto di una tastiera. Se è la FCB1010 tocca «Salta»: verrà configurata nei"
           + " passi dei pedali d'espressione e dei pedaletti.";
-    else if (s.kind == KIND_ENCLOSURE && type == 0xC0)
+    else if (s.isPedal() && type == 0xC0)
       msg = "Arriva un program change da «" + device + "»: i pulsanti funzionano, ma serve il movimento del"
           + " pedale d'espressione. Muovi il pedale A fino in fondo in entrambe le direzioni; se non"
           + " arriva nulla, nel preset attuale della FCB1010 il pedale d'espressione è disattivato.";
-    else if (s.kind == KIND_ENCLOSURE && isNoteOn)
+    else if (s.isPedal() && isNoteOn)
       msg = "È arrivata una nota: in questo passo serve il movimento di un pedale d'espressione.";
-    else if (s.kind == KIND_ENCLOSURE && type == 0xB0)
+    else if (s.isPedal() && type == 0xB0)
       msg = "Il controller CC" + d1 + " non si può usare come pedale d'espressione: muovi un altro pedale.";
     if (msg != null) {
       mStatus.setTextColor(0xFFFF8A80);
@@ -340,19 +374,11 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   }
 
   private void save() {
-    Map<Integer, MidiMapping.Source> kbd = new HashMap<>();
-    Map<Integer, MidiMapping.Source> encl = new HashMap<>();
-    Map<Integer, MidiMapping.Source> toe = new HashMap<>();
-    MidiMapping.Source gc = null;
+    Map<String, MidiMapping.Source> all = new HashMap<>();
 
-    for (Step s : mSteps) {
-      if (s.source == null) continue;
-      if (s.kind == KIND_KEYBOARD) kbd.put(s.index, s.source);
-      else if (s.kind == KIND_ENCLOSURE) encl.put(s.index, s.source);
-      else if (s.kind == KIND_TOE) toe.put(s.index, s.source);
-      else gc = s.source;
-    }
-    MidiMapping.get(this).save(kbd, encl, toe, gc);
+    for (Step s : mSteps) all.put(s.key(), s.source);
+    MidiMapping.get(this).save(all);
+    setResult(RESULT_OK);
     finish();
   }
 }

@@ -87,6 +87,7 @@ public final class MidiMapping implements MidiHub.Listener {
   private final Map<Integer, Source> mEnclosures = new HashMap<>();
   private final Map<Integer, Source> mToeStuds = new HashMap<>(); // general index -> source
   private Source mGeneralCancel;
+  private Source mCrescendo;
   private volatile LearnListener mLearner;
 
   // the loaded organ: ODF manual number -> engine manual index
@@ -107,6 +108,8 @@ public final class MidiMapping implements MidiHub.Listener {
     mKeyboards.clear();
     mEnclosures.clear();
     mToeStuds.clear();
+    mGeneralCancel = null;
+    mCrescendo = null;
     for (Map.Entry<String, ?> e : mPrefs.getAll().entrySet()) {
       Source s = Source.decode(String.valueOf(e.getValue()));
       String key = e.getKey();
@@ -117,6 +120,7 @@ public final class MidiMapping implements MidiHub.Listener {
         else if (key.startsWith("encl.")) mEnclosures.put(Integer.parseInt(key.substring(5)), s);
         else if (key.startsWith("toe.")) mToeStuds.put(Integer.parseInt(key.substring(4)), s);
         else if (key.equals("gc")) mGeneralCancel = s;
+        else if (key.equals("cresc")) mCrescendo = s;
       } catch (NumberFormatException ignored) {
         // unknown key
       }
@@ -139,30 +143,40 @@ public final class MidiMapping implements MidiHub.Listener {
     return mGeneralCancel;
   }
 
+  public synchronized Source crescendo() {
+    return mCrescendo;
+  }
+
   public synchronized boolean hasKeyboards() {
     return !mKeyboards.isEmpty();
   }
 
-  /** Replaces all assignments with the learned ones */
-  public synchronized void save(
-      Map<Integer, Source> keyboards,
-      Map<Integer, Source> enclosures,
-      Map<Integer, Source> toeStuds,
-      Source generalCancel) {
+  /** Preference key of a keyboard (ODF manual number) */
+  public static String keyboardKey(int odfManual) {
+    return "kbd." + odfManual;
+  }
+
+  public static String enclosureKey(int index) {
+    return "encl." + index;
+  }
+
+  public static String toeStudKey(int index) {
+    return "toe." + index;
+  }
+
+  public static final String GC_KEY = "gc";
+  public static final String CRESCENDO_KEY = "cresc";
+
+  /** Stores the given assignments; a null source removes an assignment */
+  public synchronized void save(Map<String, Source> assignments) {
     SharedPreferences.Editor ed = mPrefs.edit();
 
-    for (Map.Entry<Integer, Source> e : keyboards.entrySet())
-      ed.putString("kbd." + e.getKey(), e.getValue().encode());
-    for (Map.Entry<Integer, Source> e : enclosures.entrySet())
-      ed.putString("encl." + e.getKey(), e.getValue().encode());
-    for (Map.Entry<Integer, Source> e : toeStuds.entrySet())
-      ed.putString("toe." + e.getKey(), e.getValue().encode());
-    if (generalCancel != null) ed.putString("gc", generalCancel.encode());
-    ed.apply();
-    mKeyboards.putAll(keyboards);
-    mEnclosures.putAll(enclosures);
-    mToeStuds.putAll(toeStuds);
-    if (generalCancel != null) mGeneralCancel = generalCancel;
+    for (Map.Entry<String, Source> e : assignments.entrySet()) {
+      if (e.getValue() == null) ed.remove(e.getKey());
+      else ed.putString(e.getKey(), e.getValue().encode());
+    }
+    ed.commit();
+    load();
   }
 
   public synchronized void clear() {
@@ -215,6 +229,7 @@ public final class MidiMapping implements MidiHub.Listener {
         if (d1 == 120 || d1 == 123) NativeEngine.allNotesOff();
         for (Map.Entry<Integer, Source> e : mEnclosures.entrySet())
           if (e.getValue().matches(device, ch, TYPE_CC, d1)) NativeEngine.setEnclosure(e.getKey(), d2);
+        if (mCrescendo != null && mCrescendo.matches(device, ch, TYPE_CC, d1)) NativeEngine.setCrescendo(d2);
         if (d2 > 0) triggerButtons(device, ch, TYPE_CC, d1);
       } else if (type == 0xC0) {
         triggerButtons(device, ch, TYPE_PC, d1);

@@ -28,6 +28,15 @@ public final class NativeEngine {
 
   static native void setEnclosure(int id, int value);
 
+  /** Moves the crescendo pedal, 0..127 */
+  static native void setCrescendo(int value);
+
+  /** Enclosure positions 0..127 (empty while loading) */
+  static native int[] enclosureValues();
+
+  /** {engaged step, number of steps} (empty while loading) */
+  static native int[] crescendoState();
+
   static native void general(int id);
 
   static native void generalCancel();

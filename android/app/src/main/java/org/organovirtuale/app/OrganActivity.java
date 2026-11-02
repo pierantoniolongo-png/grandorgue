@@ -28,12 +28,25 @@ import java.util.List;
 import java.util.Map;
 
 public class OrganActivity extends Activity {
+  private static final int REQ_WIZARD = 1;
+
   private final Handler mUi = new Handler(Looper.getMainLooper());
   private final Map<Integer, Button> mStopButtons = new HashMap<>();
   private byte[] mShownStates = new byte[0];
   private TextView mStatus;
   private TextView mHint;
   private boolean mIsPolling = false;
+
+  /** A position shown with a slider that follows the MIDI pedal */
+  private static final class Gauge {
+    SeekBar bar;
+    TextView value;
+    boolean isTouching = false;
+  }
+
+  private final Map<Integer, Gauge> mEnclosureGauges = new HashMap<>();
+  private Gauge mCrescendoGauge;
+  private int mCrescendoSteps = 0;
 
   @Override
   protected void onCreate(Bundle state) {
@@ -50,9 +63,17 @@ public class OrganActivity extends Activity {
   protected void onResume() {
     super.onResume();
     mIsPolling = true;
+    mUi.removeCallbacks(mPoll);
     mUi.post(mPoll);
     if (mHint != null)
       mHint.setVisibility(MidiMapping.get(this).hasKeyboards() ? View.GONE : View.VISIBLE);
+  }
+
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    // the pedal labels show the new assignments
+    if (requestCode == REQ_WIZARD && resultCode == RESULT_OK) recreate();
   }
 
   @Override
@@ -67,13 +88,14 @@ public class OrganActivity extends Activity {
         public void run() {
           if (!mIsPolling) return;
           syncStates();
+          syncGauges();
           List<String> devices = MidiHub.get(OrganActivity.this).deviceNames();
 
           mStatus.setText(
               (devices.isEmpty() ? "Nessun dispositivo MIDI" : "MIDI: " + String.join(", ", devices))
                   + "   ·   voci: " + NativeEngine.activeVoices()
                   + "   ·   " + NativeEngine.sampleRate() + " Hz / " + NativeEngine.bufferFrames());
-          mUi.postDelayed(this, 200);
+          mUi.postDelayed(this, 100);
         }
       };
 
@@ -85,15 +107,75 @@ public class OrganActivity extends Activity {
       int id = e.getKey();
 
       if (id < states.length && (mShownStates.length != states.length || mShownStates[id] != states[id]))
-        paint(e.getValue(), states[id] != 0);
+        paint(e.getValue(), states[id]);
     }
     mShownStates = states;
   }
 
-  private void paint(Button b, boolean isOn) {
-    b.setTag(isOn);
-    b.setBackground(Ui.rounded(isOn ? Ui.STOP_ON : Ui.STOP_OFF, Ui.dp(this, 22), isOn ? Ui.RED : Color.BLACK));
-    b.setTextColor(isOn ? Color.BLACK : Ui.IVORY);
+  private static final int STOP_CRESCENDO = Color.rgb(0xe0, 0xa8, 0x5a);
+
+  /** state: 0 off, 1 drawn, 2 engaged by the crescendo pedal */
+  private void paint(Button b, int state) {
+    int bg = state == 1 ? Ui.STOP_ON : state == 2 ? STOP_CRESCENDO : Ui.STOP_OFF;
+    int border = state == 1 ? Ui.RED : state == 2 ? Ui.WOOD_LIGHT : Color.BLACK;
+
+    b.setTag(state == 1);
+    b.setBackground(Ui.rounded(bg, Ui.dp(this, 22), border));
+    b.setTextColor(state == 0 ? Ui.IVORY : Color.BLACK);
+  }
+
+  private void syncGauges() {
+    int[] encl = NativeEngine.enclosureValues();
+
+    for (Map.Entry<Integer, Gauge> e : mEnclosureGauges.entrySet()) {
+      int id = e.getKey();
+      Gauge g = e.getValue();
+
+      if (id < encl.length) {
+        if (!g.isTouching && g.bar.getProgress() != encl[id]) g.bar.setProgress(encl[id]);
+        g.value.setText(Math.round(encl[id] * 100f / 127f) + "%");
+      }
+    }
+
+    int[] cresc = NativeEngine.crescendoState();
+
+    if (mCrescendoGauge != null && cresc.length == 2) {
+      if (!mCrescendoGauge.isTouching && mCrescendoGauge.bar.getProgress() != cresc[0])
+        mCrescendoGauge.bar.setProgress(cresc[0]);
+      mCrescendoGauge.value.setText(cresc[0] + "/" + cresc[1]);
+    }
+  }
+
+  /** A labelled slider with its value on the right, following the engine */
+  private View gauge(String label, int max, Gauge g, IntConsumer onChange) {
+    LinearLayout row = Ui.row(this);
+    TextView name = Ui.text(this, label, 14, true);
+
+    g.bar = new SeekBar(this);
+    g.value = Ui.text(this, "", 14, true);
+    g.bar.setMax(max);
+    g.bar.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          @Override
+          public void onProgressChanged(SeekBar s, int value, boolean fromUser) {
+            if (fromUser) onChange.accept(value);
+          }
+
+          @Override
+          public void onStartTrackingTouch(SeekBar s) {
+            g.isTouching = true;
+          }
+
+          @Override
+          public void onStopTrackingTouch(SeekBar s) {
+            g.isTouching = false;
+          }
+        });
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.addView(name, new LinearLayout.LayoutParams(Ui.dp(this, 120), LinearLayout.LayoutParams.WRAP_CONTENT));
+    row.addView(g.bar, new LinearLayout.LayoutParams(0, Ui.dp(this, 36), 1f));
+    row.addView(g.value, new LinearLayout.LayoutParams(Ui.dp(this, 56), LinearLayout.LayoutParams.WRAP_CONTENT));
+    return row;
   }
 
   private int columns() {
@@ -142,7 +224,7 @@ public class OrganActivity extends Activity {
     Button panic = Ui.button(this, "Silenzio");
     Button organs = Ui.button(this, "Organi");
 
-    config.setOnClickListener(v -> startActivity(new Intent(this, WizardActivity.class)));
+    config.setOnClickListener(v -> startActivityForResult(new Intent(this, WizardActivity.class), REQ_WIZARD));
     gc.setOnClickListener(v -> NativeEngine.generalCancel());
     panic.setOnClickListener(v -> NativeEngine.allNotesOff());
     organs.setOnClickListener(v -> finish());
@@ -152,6 +234,32 @@ public class OrganActivity extends Activity {
     actions.addView(organs, Ui.wrap(this, 3));
     root.addView(actions);
 
+    // expression and crescendo: always visible, they follow the pedals
+    LinearLayout pedals = Ui.column(this);
+    JSONArray encl = d.optJSONArray("enclosures");
+    MidiMapping map = MidiMapping.get(this);
+
+    for (int i = 0; encl != null && i < encl.length(); i++) {
+      JSONObject e = encl.optJSONObject(i);
+      final int id = e.optInt("id");
+      Gauge g = new Gauge();
+      String label = "Cassa " + e.optString("name") + (map.enclosure(id) != null ? " (pedale)" : "");
+
+      pedals.addView(gauge(label, 127, g, v -> NativeEngine.setEnclosure(id, v)));
+      mEnclosureGauges.put(id, g);
+    }
+    mCrescendoSteps = d.optInt("crescendoSteps", 0);
+    if (mCrescendoSteps > 0) {
+      mCrescendoGauge = new Gauge();
+      pedals.addView(
+          gauge(
+              "Crescendo" + (map.crescendo() != null ? " (pedale)" : ""),
+              mCrescendoSteps,
+              mCrescendoGauge,
+              step -> NativeEngine.setCrescendo(Math.min(127, (step * 128 + mCrescendoSteps) / (mCrescendoSteps + 1)))));
+    }
+    root.addView(pedals, Ui.fill(this, 4));
+
     ScrollView scroll = new ScrollView(this);
     LinearLayout body = Ui.column(this);
 
@@ -160,16 +268,6 @@ public class OrganActivity extends Activity {
 
     // volume
     body.addView(slider("Volume", 30, 100, v -> NativeEngine.setMasterGain(v / 100f)));
-
-    // enclosures
-    JSONArray encl = d.optJSONArray("enclosures");
-
-    for (int i = 0; encl != null && i < encl.length(); i++) {
-      JSONObject e = encl.optJSONObject(i);
-      final int id = e.optInt("id");
-
-      body.addView(slider("Espressione: " + e.optString("name"), 127, 127, v -> NativeEngine.setEnclosure(id, v)));
-    }
 
     // generals
     JSONArray gens = d.optJSONArray("generals");
@@ -264,12 +362,12 @@ public class OrganActivity extends Activity {
       b.setText(ds.optString("name"));
       b.setTextSize(13);
       b.setMaxLines(3);
-      paint(b, false);
+      paint(b, 0);
       b.setOnClickListener(
           v -> {
             boolean isOn = !Boolean.TRUE.equals(v.getTag());
 
-            paint((Button) v, isOn);
+            paint((Button) v, isOn ? 1 : 0);
             NativeEngine.setDrawstop(id, isOn);
           });
       mStopButtons.put(id, b);

@@ -38,13 +38,23 @@ public:
   void noteOff(int manual, int note) { noteOn(manual, note, 0); }
   void setDrawstop(int drawstop, bool isOn);
   void setEnclosure(int enclosure, int value);
+  /** Moves the crescendo pedal (0 = no stops added, 127 = all steps) */
+  void setCrescendo(int value);
   void general(int general);
   void generalCancel();
   void allNotesOff();
   void setMasterGain(float gain);
 
   /** Current drawstop states (1 = on) */
+  /**
+   * Current drawstop states: 0 off, 1 on, 2 off but engaged by the
+   * crescendo pedal
+   */
   std::vector<uint8_t> drawstopStates() const;
+  /** Current enclosure positions (0..127) */
+  std::vector<int> enclosureValues() const;
+  /** The crescendo step engaged and the number of steps */
+  std::vector<int> crescendoState() const;
   int activeVoices() const { return m_activeVoices.load(); }
 
   // audio thread
@@ -57,6 +67,7 @@ private:
     NOTE,
     DRAWSTOP,
     ENCLOSURE,
+    CRESCENDO,
     GENERAL,
     GC,
     ALL_OFF,

@@ -96,3 +96,20 @@ JNI_FN(void, stopAudio)(JNIEnv *, jclass) { audioStop(); }
 JNI_FN(jint, sampleRate)(JNIEnv *, jclass) { return audioSampleRate(); }
 
 JNI_FN(jint, bufferFrames)(JNIEnv *, jclass) { return audioBufferFrames(); }
+
+JNI_FN(void, setCrescendo)(JNIEnv *, jclass, jint value) { engine().setCrescendo(value); }
+
+static jintArray to_int_array(JNIEnv *env, const std::vector<int> &v) {
+  jintArray arr = env->NewIntArray((jsize)v.size());
+
+  env->SetIntArrayRegion(arr, 0, (jsize)v.size(), (const jint *)v.data());
+  return arr;
+}
+
+JNI_FN(jintArray, enclosureValues)(JNIEnv *env, jclass) {
+  return to_int_array(env, engine().enclosureValues());
+}
+
+JNI_FN(jintArray, crescendoState)(JNIEnv *env, jclass) {
+  return to_int_array(env, engine().crescendoState());
+}

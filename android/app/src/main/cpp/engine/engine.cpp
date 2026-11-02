@@ -5,9 +5,12 @@
 #include "odf.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <sstream>
 #include <thread>
 
@@ -77,6 +80,131 @@ struct Voice {
   uint64_t startTime = 0;
 };
 
+bool contains_any(const std::string &s, std::initializer_list<const char *> words) {
+  bool isFound = false;
+
+  for (const char *w : words)
+    isFound = isFound || s.find(w) != std::string::npos;
+  return isFound;
+}
+
+/** The footage of a stop name such as "Quinte 2 2/3'" (8 when not found) */
+double name_footage(const std::string &name) {
+  double footage = 8.0;
+  size_t mark = std::string::npos;
+
+  for (size_t i = 0; i < name.size(); i++) {
+    bool isMark = name[i] == '\''
+      || (i + 2 < name.size() && (unsigned char)name[i] == 0xE2 && (unsigned char)name[i + 1] == 0x80
+          && ((unsigned char)name[i + 2] == 0x99 || (unsigned char)name[i + 2] == 0xB2));
+
+    if (isMark && mark == std::string::npos)
+      mark = i;
+  }
+  if (mark != std::string::npos) {
+    // read "a", "a b/c" or "b/c" before the mark
+    size_t start = mark;
+
+    while (start > 0
+           && (std::isdigit((unsigned char)name[start - 1]) || name[start - 1] == '/' || name[start - 1] == ' '))
+      start--;
+
+    std::istringstream is(name.substr(start, mark - start));
+    std::string tok;
+    double total = 0.0;
+
+    while (is >> tok) {
+      size_t slash = tok.find('/');
+
+      if (slash != std::string::npos) {
+        double den = std::atof(tok.c_str() + slash + 1);
+
+        if (den > 0.0)
+          total += std::atof(tok.substr(0, slash).c_str()) / den;
+      } else
+        total += std::atof(tok.c_str());
+    }
+    if (total > 0.0)
+      footage = total;
+  }
+  return footage;
+}
+
+/**
+ * Where a stop enters the crescendo, from its family and pitch (like the
+ * order of a mechanical crescendo roller): soft flutes and strings, flutes 4',
+ * principals, high pitches, mutations, mixtures, reeds. Negative: never.
+ */
+double crescendo_rank(const std::string &rawName) {
+  std::string n;
+
+  for (char c : rawName)
+    n += (char)std::tolower((unsigned char)c);
+
+  const double footage = name_footage(n);
+  double base = 3.0; // unknown stops: like a principal
+  bool isMixture = false;
+
+  if (contains_any(n, {"celest", "céleste", "unda maris", "humana", "humaine", "tremul", "tremol",
+                       "glock", "carillon", "chime", "stern", "harp", "celesta", "campan", "noise",
+                       "motor", "vent", "wind"}))
+    base = -1.0;
+  else if (contains_any(n, {"plein", "mixt", "fournit", "cymb", "zimb", "scharf", "ripieno", "acuta",
+                            "sharp", "furnit", "rausch"})) {
+    base = 5.0;
+    isMixture = true;
+  } else if (contains_any(n, {"hautbois", "oboe", "cromorne", "krumm", "clarin", "basson", "fagot",
+                              "dulzian", "regal", "schalm", "chalumeau"}))
+    base = 5.5;
+  else if (contains_any(n, {"tromp", "trump", "bombard", "posaun", "clairon", "tromba", "tuba", "ophic",
+                            "cornopean", "chamade", "fanfare", "contrafag", "reed"}))
+    base = 6.0;
+  else if (!contains_any(n, {"quintat", "quintad"}) && contains_any(n, {"cornet", "cornett", "sesqui", "nasard", "nazard", "nasat", "tierce", "terz",
+                            "quint", "larigot", "decima", "duodecima"}))
+    base = 4.0;
+  else if (contains_any(n, {"bourdon", "gedack", "gedeck", "flut", "flût", "flöt", "flot", "flaut",
+                            "fluit", "subbas", "sous", "quintaton", "coperto", "rohr", "spitz",
+                            "octavin", "piccolo", "tibia", "doppel", "lieblich", "nachthorn", "sifflet"}))
+    base = 1.0;
+  else if (contains_any(n, {"gamb", "viol", "cello", "salicion", "aeolin", "éoline", "dulcian", "dulciana",
+                            "fugara", "string", "geigen"}))
+    base = 1.2;
+  else if (contains_any(n, {"montre", "princip", "prinzip", "diapason", "prestant", "octav", "oktav",
+                            "doublette", "contrebas", "contre-bas", "contre- bas", "ottava", "open",
+                            "superoct", "violonbas"}))
+    base = 3.0;
+
+  double rank = base;
+
+  if (base >= 0.0) {
+    if (contains_any(n, {"harm"}))
+      rank += 0.6; // harmonic flutes are strong
+    if (contains_any(n, {"douce", "dolce", "lieblich", "still", "soft"}))
+      rank -= 0.2;
+    if (!isMixture) {
+      // pitch: 8' first, then 16' and 4', then the higher pitches
+      if (footage >= 30.0)
+        rank += 0.8;
+      else if (footage >= 15.0)
+        rank += 0.4;
+      else if (footage >= 7.0)
+        rank += 0.0;
+      else if (footage >= 3.5)
+        rank += 0.5;
+      else if (footage >= 2.5)
+        rank += 0.9;
+      else if (footage >= 1.9)
+        rank += 1.2;
+      else
+        rank += 1.5;
+      // bright flutes and strings come after the principals 8' and 4'
+      if (footage < 2.5 && rank < 3.6)
+        rank = 3.6;
+    }
+  }
+  return rank;
+}
+
 } // namespace
 
 /** Playing state of a loaded organ; used only by the audio thread */
@@ -86,10 +214,16 @@ public:
 
   const Organ &organ() const { return *m_organ; }
   std::atomic<uint8_t> *snapshot() const { return m_snapshot.get(); }
+  std::atomic<int> *enclosureSnapshot() const { return m_encSnapshot.get(); }
+  int crescendoStep() const { return m_crescStep.load(std::memory_order_relaxed); }
+  int crescendoTotal() const { return (int)m_crescItems.size(); }
+  /** Names of the crescendo steps, softest first */
+  std::vector<std::string> crescendoNames() const;
 
   void note(int manual, int note, bool isOn);
   void drawstop(int id, bool isOn);
   void enclosure(int id, int value);
+  void crescendo(int value);
   void general(int id);
   void generalCancel();
   void allOff();
@@ -109,14 +243,28 @@ private:
   std::vector<ManualState> m_manuals;
   std::vector<std::vector<uint8_t>> m_stopKeys;
   std::vector<uint8_t> m_state;   // logical drawstop states
+  std::vector<uint8_t> m_eff;     // states with the crescendo stops added
+  std::vector<uint8_t> m_cresc;   // input drawstops engaged by the crescendo
   std::vector<uint8_t> m_applied; // states whose effects have been applied
   std::unique_ptr<std::atomic<uint8_t>[]> m_snapshot;
+
+  /** A crescendo step: the input drawstops it engages */
+  struct CrescItem {
+    std::vector<int> inputs;
+    float loudness = 0.0f;
+    std::string name;
+  };
+  std::vector<CrescItem> m_crescItems; // softest first
+  int m_crescValue = 0;
+  int m_crescCount = 0;
+  std::atomic<int> m_crescStep{0};
 
   std::vector<int16_t> m_pipeDemand;
   std::vector<int> m_pipeVoice;
   std::vector<uint64_t> m_pipeStart;
 
   std::vector<int> m_enclosureValue;
+  std::unique_ptr<std::atomic<int>[]> m_encSnapshot;
   std::vector<double> m_tremPhase;
   std::vector<float> m_tremDepth;
   std::vector<float> m_wcGain;
@@ -133,7 +281,11 @@ private:
     return m_rng;
   }
 
+  void runLogic(std::vector<uint8_t> &states) const;
   void evaluate();
+  bool collectInputs(int drawstop, std::vector<int> &outInputs, int depth) const;
+  float stopLoudness(int stop) const;
+  void buildCrescendo();
   void applyDrawstop(int id, bool isOn);
   void setOwn(int manual, int key, bool isOn);
   void coupleKey(int manual, int key, bool isOn);
@@ -165,12 +317,17 @@ Runtime::Runtime(std::unique_ptr<Organ> organ) : m_organ(std::move(organ)) {
   for (size_t s = 0; s < o.stops.size(); s++)
     m_stopKeys[s].assign((size_t)std::max(1, o.stops[s].numKeys), 0);
   m_state.assign(o.drawstops.size(), 0);
+  m_eff.assign(o.drawstops.size(), 0);
+  m_cresc.assign(o.drawstops.size(), 0);
   m_applied.assign(o.drawstops.size(), 0);
   m_snapshot.reset(new std::atomic<uint8_t>[std::max<size_t>(1, o.drawstops.size())]);
   m_pipeDemand.assign(o.pipes.size(), 0);
   m_pipeVoice.assign(o.pipes.size(), -1);
   m_pipeStart.assign(o.pipes.size(), 0);
   m_enclosureValue.assign(o.enclosures.size(), 127);
+  m_encSnapshot.reset(new std::atomic<int>[std::max<size_t>(1, o.enclosures.size())]);
+  for (size_t e = 0; e < o.enclosures.size(); e++)
+    m_encSnapshot[e].store(127);
   m_tremPhase.assign(o.tremulants.size(), 0.0);
   m_tremDepth.assign(o.tremulants.size(), 0.0f);
   m_wcGain.assign(o.windchests.size(), 1.0f);
@@ -178,10 +335,11 @@ Runtime::Runtime(std::unique_ptr<Organ> organ) : m_organ(std::move(organ)) {
   for (size_t d = 0; d < o.drawstops.size(); d++)
     if (o.drawstops[d].func == DrawstopFunc::INPUT)
       m_state[d] = o.drawstops[d].isDefaultOn ? 1 : 0;
+  buildCrescendo();
   evaluate();
 }
 
-void Runtime::evaluate() {
+void Runtime::runLogic(std::vector<uint8_t> &states) const {
   const Organ &o = *m_organ;
   bool isChanged = true;
 
@@ -194,7 +352,7 @@ void Runtime::evaluate() {
         int nOn = 0;
 
         for (int in : ds.inputs)
-          nOn += m_state[(size_t)in] ? 1 : 0;
+          nOn += states[(size_t)in] ? 1 : 0;
 
         bool isAll = nOn == (int)ds.inputs.size() && !ds.inputs.empty();
         bool isAny = nOn > 0;
@@ -205,20 +363,179 @@ void Runtime::evaluate() {
           : ds.func == DrawstopFunc::NOR      ? !isAny
                                               : (nOn % 2) == 1;
 
-        if (m_state[d] != (v ? 1 : 0)) {
-          m_state[d] = v ? 1 : 0;
+        if (states[d] != (v ? 1 : 0)) {
+          states[d] = v ? 1 : 0;
           isChanged = true;
         }
       }
     }
   }
-  for (size_t d = 0; d < o.drawstops.size(); d++) {
-    if (m_applied[d] != m_state[d]) {
-      m_applied[d] = m_state[d];
-      applyDrawstop((int)d, m_state[d] != 0);
-    }
-    m_snapshot[d].store(m_state[d], std::memory_order_relaxed);
+}
+
+void Runtime::evaluate() {
+  const Organ &o = *m_organ;
+
+  runLogic(m_state);
+  // the crescendo adds its stops to the registration; stop action noises
+  // (effects) follow only the drawstops really drawn
+  std::copy(m_state.begin(), m_state.end(), m_eff.begin());
+  if (m_crescCount > 0) {
+    for (size_t d = 0; d < o.drawstops.size(); d++)
+      if (o.drawstops[d].func == DrawstopFunc::INPUT && m_cresc[d])
+        m_eff[d] = 1;
+    runLogic(m_eff);
   }
+  for (size_t d = 0; d < o.drawstops.size(); d++) {
+    const Drawstop &ds = o.drawstops[d];
+    bool isEffects = ds.kind == DrawstopKind::STOP && ds.target >= 0
+      && o.stops[(size_t)ds.target].isEffects;
+    uint8_t target = isEffects ? m_state[d] : m_eff[d];
+
+    if (m_applied[d] != target) {
+      m_applied[d] = target;
+      applyDrawstop((int)d, target != 0);
+    }
+
+    uint8_t shown = ds.func == DrawstopFunc::INPUT ? (m_state[d] ? 1 : m_eff[d] ? 2 : 0) : target;
+
+    m_snapshot[d].store(shown, std::memory_order_relaxed);
+  }
+}
+
+bool Runtime::collectInputs(int drawstop, std::vector<int> &outInputs, int depth) const {
+  const Drawstop &ds = m_organ->drawstops[(size_t)drawstop];
+  bool isOk = false;
+
+  if (ds.func == DrawstopFunc::INPUT) {
+    outInputs.push_back(drawstop);
+    isOk = true;
+  } else if (depth < 8 && !ds.inputs.empty()) {
+    if (ds.func == DrawstopFunc::AND) {
+      isOk = true;
+      for (int in : ds.inputs)
+        isOk = isOk && collectInputs(in, outInputs, depth + 1);
+    } else if (ds.func == DrawstopFunc::OR) {
+      for (size_t i = 0; i < ds.inputs.size() && !isOk; i++)
+        isOk = collectInputs(ds.inputs[i], outInputs, depth + 1);
+    }
+  }
+  return isOk;
+}
+
+float Runtime::stopLoudness(int stop) const {
+  const Organ &o = *m_organ;
+  const Stop &s = o.stops[(size_t)stop];
+  double sumSq = 0.0;
+
+  for (const RankRef &rr : s.ranks) {
+    const Rank &rank = o.ranks[(size_t)rr.rank];
+    int pipeId = -1;
+
+    // a pipe in the middle of the compass (or the nearest existing one)
+    for (int delta = 0; delta < rr.pipeCount && pipeId < 0; delta++)
+      for (int sign = -1; sign <= 1 && pipeId < 0; sign += 2) {
+        int p = rr.firstPipe + rr.pipeCount / 2 + sign * delta;
+
+        if (p >= 0 && p < (int)rank.pipes.size() && rank.pipes[(size_t)p] >= 0
+            && !o.pipes[(size_t)rank.pipes[(size_t)p]].attacks.empty())
+          pipeId = rank.pipes[(size_t)p];
+      }
+    if (pipeId >= 0) {
+      const Pipe &pipe = o.pipes[(size_t)pipeId];
+      int sampleId = pipe.attacks[0].sample;
+
+      if (sampleId >= 0 && sampleId < (int)o.samples.size()) {
+        const SampleData &sd = o.samples[(size_t)sampleId];
+        uint32_t from = sd.frames / 4;
+        uint32_t to = sd.frames / 2;
+
+        if (!sd.loops.empty() && sd.loops[0].end < sd.frames) {
+          from = sd.loops[0].start;
+          to = sd.loops[0].end;
+        }
+        to = std::min(to, from + 96000u);
+
+        double acc = 0.0;
+        uint32_t n = 0;
+
+        for (uint32_t f = from; f < to; f++, n++) {
+          double x = sd.pcm[(size_t)f * sd.channels];
+
+          if (sd.channels == 2)
+            x = 0.5 * (x + sd.pcm[(size_t)f * 2 + 1]);
+          acc += x * x;
+        }
+        if (n > 0)
+          sumSq += acc / n * (double)pipe.gain * (double)pipe.gain;
+      }
+    }
+  }
+  return (float)std::sqrt(sumSq);
+}
+
+void Runtime::buildCrescendo() {
+  const Organ &o = *m_organ;
+  std::vector<CrescItem> items;
+  std::vector<double> sq;
+
+  // the stops, grouped by the drawstops that engage them
+  for (size_t si = 0; si < o.stops.size(); si++) {
+    const Stop &s = o.stops[si];
+    std::vector<int> inputs;
+
+    if (!s.isEffects && s.drawstop >= 0 && collectInputs(s.drawstop, inputs, 0)) {
+      const double rank = crescendo_rank(s.name);
+      // the measured level only breaks ties within a family
+      const float loud = stopLoudness((int)si);
+      bool isPercussive = false;
+
+      for (const RankRef &rr : s.ranks)
+        for (int pipeId : o.ranks[(size_t)rr.rank].pipes)
+          isPercussive = isPercussive || (pipeId >= 0 && o.pipes[(size_t)pipeId].isPercussive);
+      std::sort(inputs.begin(), inputs.end());
+      inputs.erase(std::unique(inputs.begin(), inputs.end()), inputs.end());
+      if (rank >= 0.0 && loud > 0.0f && !isPercussive) {
+        size_t found = items.size();
+
+        for (size_t i = 0; i < items.size(); i++)
+          if (items[i].inputs == inputs)
+            found = i;
+        if (found == items.size()) {
+          items.push_back(CrescItem{inputs, 0.0f, s.name});
+          sq.push_back(-1.0);
+        }
+        // a stop of several ranks enters with its loudest part
+        const double tie = std::max(-0.09, std::min(0.09, 0.03 * std::log10((double)loud + 1e-9)));
+
+        sq[found] = std::max(sq[found], rank + tie);
+      }
+    }
+  }
+  for (size_t i = 0; i < items.size(); i++)
+    items[i].loudness = (float)sq[i];
+
+  // the unison intermanual couplers enter just before the principals
+  const float couplerLoudness = 2.9f;
+
+  for (const Coupler &c : o.couplers) {
+    std::vector<int> inputs;
+
+    if (!c.isUnisonOff && c.keyshift == 0 && c.dest >= 0 && c.dest != c.manual && c.drawstop >= 0
+        && collectInputs(c.drawstop, inputs, 0))
+      items.push_back(CrescItem{inputs, couplerLoudness, c.name});
+  }
+  std::stable_sort(items.begin(), items.end(), [](const CrescItem &a, const CrescItem &b) {
+    return a.loudness < b.loudness;
+  });
+  m_crescItems = std::move(items);
+}
+
+std::vector<std::string> Runtime::crescendoNames() const {
+  std::vector<std::string> names;
+
+  for (const CrescItem &it : m_crescItems)
+    names.push_back(it.name);
+  return names;
 }
 
 void Runtime::applyDrawstop(int id, bool isOn) {
@@ -512,8 +829,31 @@ void Runtime::drawstop(int id, bool isOn) {
 }
 
 void Runtime::enclosure(int id, int value) {
-  if (id >= 0 && id < (int)m_enclosureValue.size())
+  if (id >= 0 && id < (int)m_enclosureValue.size()) {
     m_enclosureValue[(size_t)id] = std::max(0, std::min(127, value));
+    m_encSnapshot[(size_t)id].store(m_enclosureValue[(size_t)id], std::memory_order_relaxed);
+  }
+}
+
+void Runtime::crescendo(int value) {
+  const int v = std::max(0, std::min(127, value));
+  const int n = (int)m_crescItems.size();
+
+  // a little hysteresis: a pedal resting on a step boundary must not flicker
+  if (std::abs(v - m_crescValue) >= 2 || v == 0 || v == 127) {
+    int count = std::min(n, v * (n + 1) / 128);
+
+    m_crescValue = v;
+    if (count != m_crescCount) {
+      m_crescCount = count;
+      std::fill(m_cresc.begin(), m_cresc.end(), 0);
+      for (int i = 0; i < count; i++)
+        for (int in : m_crescItems[(size_t)i].inputs)
+          m_cresc[(size_t)in] = 1;
+      evaluate();
+    }
+    m_crescStep.store(count, std::memory_order_relaxed);
+  }
 }
 
 void Runtime::general(int id) {
@@ -793,6 +1133,12 @@ std::string Engine::describe() const {
   for (size_t e = 0; e < o.enclosures.size(); e++)
     os << (e ? "," : "") << "{\"id\":" << e << ",\"name\":\"" << json_escape(o.enclosures[e].name)
        << "\"}";
+  os << "],\"crescendoSteps\":" << rt->crescendoTotal() << ",\"crescendo\":[";
+
+  std::vector<std::string> crescNames = rt->crescendoNames();
+
+  for (size_t i = 0; i < crescNames.size(); i++)
+    os << (i ? "," : "") << "\"" << json_escape(toUtf8(crescNames[i])) << "\"";
   os << "],\"generals\":[";
   for (size_t g = 0; g < o.generals.size(); g++)
     os << (g ? "," : "") << "{\"id\":" << g << ",\"name\":\"" << json_escape(o.generals[g].name)
@@ -821,6 +1167,7 @@ void Engine::setDrawstop(int drawstop, bool isOn) {
 void Engine::setEnclosure(int enclosure, int value) {
   push(Cmd{CmdType::ENCLOSURE, enclosure, value, 0.0f});
 }
+void Engine::setCrescendo(int value) { push(Cmd{CmdType::CRESCENDO, value, 0, 0.0f}); }
 void Engine::general(int general) { push(Cmd{CmdType::GENERAL, general, 0, 0.0f}); }
 void Engine::generalCancel() { push(Cmd{CmdType::GC, 0, 0, 0.0f}); }
 void Engine::allNotesOff() { push(Cmd{CmdType::ALL_OFF, 0, 0, 0.0f}); }
@@ -844,6 +1191,37 @@ std::vector<uint8_t> Engine::drawstopStates() const {
   return states;
 }
 
+std::vector<int> Engine::enclosureValues() const {
+  std::vector<int> values;
+  std::unique_lock<std::mutex> lock(m_loadMutex, std::try_to_lock);
+
+  if (lock.owns_lock()) {
+    Runtime *rt = m_runtime.load();
+
+    if (rt) {
+      size_t n = rt->organ().enclosures.size();
+
+      values.resize(n);
+      for (size_t i = 0; i < n; i++)
+        values[i] = rt->enclosureSnapshot()[i].load(std::memory_order_relaxed);
+    }
+  }
+  return values;
+}
+
+std::vector<int> Engine::crescendoState() const {
+  std::vector<int> state;
+  std::unique_lock<std::mutex> lock(m_loadMutex, std::try_to_lock);
+
+  if (lock.owns_lock()) {
+    Runtime *rt = m_runtime.load();
+
+    if (rt)
+      state = {rt->crescendoStep(), rt->crescendoTotal()};
+  }
+  return state;
+}
+
 void Engine::render(float *out, int frames) {
   m_isRendering.store(true);
 
@@ -864,6 +1242,9 @@ void Engine::render(float *out, int frames) {
         break;
       case CmdType::ENCLOSURE:
         rt->enclosure(c.a, c.b);
+        break;
+      case CmdType::CRESCENDO:
+        rt->crescendo(c.a);
         break;
       case CmdType::GENERAL:
         rt->general(c.a);
