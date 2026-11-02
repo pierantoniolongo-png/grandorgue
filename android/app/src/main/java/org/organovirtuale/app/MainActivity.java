@@ -221,6 +221,7 @@ public class MainActivity extends Activity {
         };
 
     mUi.post(poll);
+    MidiFilePlayer.get().stop();
     OrganState.description = null;
     new Thread(
             () -> {

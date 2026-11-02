@@ -46,6 +46,9 @@ public class OrganActivity extends Activity {
 
   private final Map<Integer, Gauge> mEnclosureGauges = new HashMap<>();
   private Gauge mCrescendoGauge;
+  private Button mSongPlay;
+  private Button mSongStop;
+  private TextView mSongInfo;
   private int mCrescendoSteps = 0;
 
   @Override
@@ -89,6 +92,7 @@ public class OrganActivity extends Activity {
           if (!mIsPolling) return;
           syncStates();
           syncGauges();
+          syncSong();
           List<String> devices = MidiHub.get(OrganActivity.this).deviceNames();
 
           mStatus.setText(
@@ -122,6 +126,21 @@ public class OrganActivity extends Activity {
     b.setTag(state == 1);
     b.setBackground(Ui.rounded(bg, Ui.dp(this, 22), border));
     b.setTextColor(state == 0 ? Ui.IVORY : Color.BLACK);
+  }
+
+  private void syncSong() {
+    MidiFilePlayer p = MidiFilePlayer.get();
+    MidiFile song = p.song();
+    int visibility = song == null ? View.GONE : View.VISIBLE;
+
+    mSongPlay.setVisibility(visibility);
+    mSongStop.setVisibility(visibility);
+    mSongInfo.setVisibility(visibility);
+    if (song != null) {
+      mSongPlay.setText(p.isPlaying() ? "❚❚" : "▶");
+      mSongInfo.setText(
+          song.title + "\n" + MidiFilePlayer.formatTime(p.positionUs()) + " / " + MidiFilePlayer.formatTime(song.durationUs));
+    }
   }
 
   private void syncGauges() {
@@ -233,6 +252,34 @@ public class OrganActivity extends Activity {
     actions.addView(panic, Ui.wrap(this, 3));
     actions.addView(organs, Ui.wrap(this, 3));
     root.addView(actions);
+
+    // MIDI file player
+    LinearLayout song = Ui.row(this);
+    Button player = Ui.button(this, "♪ Lettore MIDI");
+
+    mSongPlay = Ui.button(this, "▶");
+    mSongStop = Ui.button(this, "■");
+    mSongInfo = Ui.text(this, "", 13, false);
+    mSongInfo.setMaxLines(2);
+    player.setOnClickListener(v -> startActivity(new Intent(this, PlayerActivity.class)));
+    mSongPlay.setOnClickListener(
+        v -> {
+          MidiFilePlayer p = MidiFilePlayer.get();
+
+          if (p.isPlaying()) p.pause();
+          else p.play();
+          syncSong();
+        });
+    mSongStop.setOnClickListener(
+        v -> {
+          MidiFilePlayer.get().stop();
+          syncSong();
+        });
+    song.addView(player, Ui.wrap(this, 3));
+    song.addView(mSongPlay, Ui.wrap(this, 3));
+    song.addView(mSongStop, Ui.wrap(this, 3));
+    song.addView(mSongInfo, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    root.addView(song);
 
     // expression and crescendo: always visible, they follow the pedals
     LinearLayout pedals = Ui.column(this);
