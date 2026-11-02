@@ -216,7 +216,7 @@ public:
   std::atomic<uint8_t> *snapshot() const { return m_snapshot.get(); }
   std::atomic<int> *enclosureSnapshot() const { return m_encSnapshot.get(); }
   int crescendoStep() const { return m_crescStep.load(std::memory_order_relaxed); }
-  int crescendoTotal() const { return (int)m_crescItems.size(); }
+  int crescendoTotal() const { return m_crescLevels; }
   /** Names of the crescendo steps, softest first */
   std::vector<std::string> crescendoNames() const;
 
@@ -255,6 +255,9 @@ private:
     std::string name;
   };
   std::vector<CrescItem> m_crescItems; // softest first
+  int m_crescLevels = 0;               // positions of the pedal (without 0)
+  bool m_hasCrescFinale = false;       // the last item is kept for the last level
+  static constexpr int MIN_CRESC_LEVELS = 25;
   int m_crescValue = 0;
   int m_crescCount = 0;
   std::atomic<int> m_crescStep{0};
@@ -286,6 +289,8 @@ private:
   bool collectInputs(int drawstop, std::vector<int> &outInputs, int depth) const;
   float stopLoudness(int stop) const;
   void buildCrescendo();
+  /** How many crescendo items a pedal level engages */
+  int crescendoItemsAt(int level) const;
   void applyDrawstop(int id, bool isOn);
   void setOwn(int manual, int key, bool isOn);
   void coupleKey(int manual, int key, bool isOn);
@@ -527,7 +532,38 @@ void Runtime::buildCrescendo() {
   std::stable_sort(items.begin(), items.end(), [](const CrescItem &a, const CrescItem &b) {
     return a.loudness < b.loudness;
   });
+
+  // the octave couplers (16' and 4') all enter together at the last level
+  CrescItem finale{{}, 0.0f, ""};
+
+  for (const Coupler &c : o.couplers) {
+    std::vector<int> inputs;
+
+    if (!c.isUnisonOff && c.keyshift != 0 && c.dest >= 0 && c.drawstop >= 0
+        && collectInputs(c.drawstop, inputs, 0)) {
+      finale.inputs.insert(finale.inputs.end(), inputs.begin(), inputs.end());
+      finale.name += (finale.name.empty() ? "" : " + ") + c.name;
+    }
+  }
+  m_hasCrescFinale = !finale.inputs.empty();
+  if (m_hasCrescFinale)
+    items.push_back(finale);
   m_crescItems = std::move(items);
+  m_crescLevels = m_crescItems.empty() ? 0 : std::max(MIN_CRESC_LEVELS, (int)m_crescItems.size());
+}
+
+int Runtime::crescendoItemsAt(int level) const {
+  const int nItems = (int)m_crescItems.size();
+  int count = nItems;
+
+  if (level < m_crescLevels) {
+    // the other items spread over the levels before the last one
+    const int nSpread = m_hasCrescFinale ? nItems - 1 : nItems;
+    const int nSpreadLevels = m_hasCrescFinale ? m_crescLevels - 1 : m_crescLevels;
+
+    count = nSpreadLevels > 0 ? std::min(nSpread, (level * nSpread + nSpreadLevels - 1) / nSpreadLevels) : 0;
+  }
+  return count;
 }
 
 std::vector<std::string> Runtime::crescendoNames() const {
@@ -841,7 +877,8 @@ void Runtime::crescendo(int value) {
 
   // a little hysteresis: a pedal resting on a step boundary must not flicker
   if (std::abs(v - m_crescValue) >= 2 || v == 0 || v == 127) {
-    int count = std::min(n, v * (n + 1) / 128);
+    const int level = std::min(m_crescLevels, v * (m_crescLevels + 1) / 128);
+    const int count = std::min(n, crescendoItemsAt(level));
 
     m_crescValue = v;
     if (count != m_crescCount) {
@@ -852,7 +889,7 @@ void Runtime::crescendo(int value) {
           m_cresc[(size_t)in] = 1;
       evaluate();
     }
-    m_crescStep.store(count, std::memory_order_relaxed);
+    m_crescStep.store(level, std::memory_order_relaxed);
   }
 }
 
