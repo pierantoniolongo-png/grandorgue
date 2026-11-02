@@ -59,6 +59,22 @@ public final class MidiMapping implements MidiHub.Listener {
     }
   }
 
+  /** A readable description of a received channel message */
+  public static String describeMessage(String device, int status, int d1, int d2) {
+    int type = status & 0xF0;
+    int ch = (status & 0x0F) + 1;
+    String what;
+
+    if (type == 0x90 && d2 > 0) what = "nota " + d1;
+    else if (type == 0x80 || type == 0x90) what = "nota " + d1 + " rilasciata";
+    else if (type == 0xB0) what = "controller CC" + d1 + " = " + d2;
+    else if (type == 0xC0) what = "program change " + (d1 + 1);
+    else if (type == 0xE0) what = "pitch bend";
+    else if (type == 0xD0 || type == 0xA0) what = "aftertouch";
+    else what = String.format("messaggio %02X", status);
+    return device + ", canale " + ch + ", " + what;
+  }
+
   /** Receives every MIDI message while the wizard is learning */
   public interface LearnListener {
     void onLearnMidi(String device, int status, int data1, int data2);

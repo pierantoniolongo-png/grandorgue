@@ -50,6 +50,9 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   private TextView mTitle;
   private TextView mInstruction;
   private TextView mStatus;
+  private TextView mDevices;
+  private TextView mLast;
+  private boolean mIsPolling = false;
   private ProgressBar mProgress;
   private Button mBack;
   private Button mSkip;
@@ -72,12 +75,35 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   protected void onResume() {
     super.onResume();
     MidiMapping.get(this).setLearner(this);
+    MidiHub.get(this).rescan();
+    mIsPolling = true;
+    mUi.post(mPoll);
   }
+
+  private final Runnable mPoll =
+      new Runnable() {
+        @Override
+        public void run() {
+          if (!mIsPolling) return;
+
+          MidiHub hub = MidiHub.get(WizardActivity.this);
+          List<String> names = hub.deviceNames();
+
+          mDevices.setText(
+              !hub.isAvailable()
+                  ? "MIDI non disponibile su questo telefono"
+                  : names.isEmpty()
+                      ? "Nessun dispositivo MIDI collegato: controlla cavi, adattatore OTG e hub alimentato"
+                      : "Dispositivi MIDI collegati: " + String.join(", ", names));
+          mUi.postDelayed(this, 1000);
+        }
+      };
 
   @Override
   protected void onPause() {
     super.onPause();
     MidiMapping.get(this).setLearner(null);
+    mIsPolling = false;
   }
 
   private void buildSteps() {
@@ -90,14 +116,16 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     for (int i = 0; manuals != null && i < manuals.length(); i++) {
       JSONObject m = manuals.optJSONObject(i);
       int odf = m.optInt("odf");
-      String title = odf == 0 ? "Pedaliera" : "Manuale " + odf;
+      String title = odf == 0 ? "Pedaliera a tasti" : "Manuale " + odf;
       Step s =
           new Step(
               KIND_KEYBOARD,
               odf,
               title + " (" + m.optString("name") + ")",
               odf == 0
-                  ? "Premi un tasto qualsiasi della pedaliera."
+                  ? "Premi un tasto qualsiasi della pedaliera a tasti (quella che suona le note gravi)."
+                      + " Se non hai una pedaliera a tasti tocca «Salta»: la pedaliera di comando"
+                      + " Behringer FCB1010 (pedali d'espressione e pulsanti) si configura nei passi successivi."
                   : "Premi un tasto qualsiasi del manuale " + odf
                       + " (i manuali si contano dal basso: il manuale 1 è il più basso).");
 
@@ -112,7 +140,9 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
               e.optInt("id"),
               "Pedale d'espressione: " + e.optString("name"),
               "Muovi lentamente il pedale d'espressione da tutto chiuso a tutto aperto."
-                  + " Sulla Behringer FCB1010 di solito è il pedale A.");
+                  + " Sulla Behringer FCB1010 di solito è il pedale A (il B per il secondo pedale)."
+                  + " Il pedale invia segnali solo se è attivo nel preset selezionato: se non succede"
+                  + " nulla, premi prima uno dei pulsanti 1-10 della FCB1010 e riprova.");
 
       s.source = map.enclosure(e.optInt("id"));
       mSteps.add(s);
@@ -162,6 +192,10 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     body.addView(mTitle, Ui.fill(this, 6));
     body.addView(mInstruction, Ui.fill(this, 6));
     body.addView(mStatus, Ui.fill(this, 12));
+    mLast = Ui.text(this, "Ultimo segnale ricevuto: nessuno", 14, false);
+    mDevices = Ui.text(this, "", 14, false);
+    body.addView(mLast, Ui.fill(this, 12));
+    body.addView(mDevices, Ui.fill(this, 4));
     scroll.addView(body);
     root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -243,6 +277,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   }
 
   private void handle(String device, int status, int d1, int d2) {
+    mLast.setText("Ultimo segnale ricevuto: " + MidiMapping.describeMessage(device, status, d1, d2));
     if (mIsAdvancing || mPos >= mSteps.size()) return;
 
     Step s = mSteps.get(mPos);
@@ -271,12 +306,36 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       mStatus.setTextColor(0xFFFF8A80);
       mStatus.setText("Ignorato: questo segnale è già assegnato a \"" + mSteps.get(owner).title + "\".");
     }
+    if (found == null && owner < 0) explainMismatch(s, device, type, d1, d2);
     if (found != null) {
       s.source = found;
       mStatus.setTextColor(0xFF9BE39B);
       mStatus.setText("Rilevato: " + found.describe());
       mIsAdvancing = true;
       mUi.postDelayed(() -> go(mPos + 1), s.kind == KIND_ENCLOSURE ? 1500 : 700);
+    }
+  }
+
+  /** Tells why a received message does not fit the current step */
+  private void explainMismatch(Step s, String device, int type, int d1, int d2) {
+    boolean isNoteOn = type == 0x90 && d2 > 0;
+    String msg = null;
+
+    if (s.kind == KIND_KEYBOARD && (type == 0xB0 || type == 0xC0))
+      msg = "Il segnale arriva da «" + device + "», ma è un comando a pedale, non una nota: in questo passo"
+          + " serve un tasto di una tastiera. Se è la FCB1010 tocca «Salta»: verrà configurata nei"
+          + " passi dei pedali d'espressione e dei pedaletti.";
+    else if (s.kind == KIND_ENCLOSURE && type == 0xC0)
+      msg = "Arriva un program change da «" + device + "»: i pulsanti funzionano, ma serve il movimento del"
+          + " pedale d'espressione. Muovi il pedale A fino in fondo in entrambe le direzioni; se non"
+          + " arriva nulla, nel preset attuale della FCB1010 il pedale d'espressione è disattivato.";
+    else if (s.kind == KIND_ENCLOSURE && isNoteOn)
+      msg = "È arrivata una nota: in questo passo serve il movimento di un pedale d'espressione.";
+    else if (s.kind == KIND_ENCLOSURE && type == 0xB0)
+      msg = "Il controller CC" + d1 + " non si può usare come pedale d'espressione: muovi un altro pedale.";
+    if (msg != null) {
+      mStatus.setTextColor(0xFFFF8A80);
+      mStatus.setText(msg);
     }
   }
 

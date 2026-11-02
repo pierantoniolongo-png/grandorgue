@@ -67,6 +67,13 @@ public final class MidiHub {
     return mManager != null;
   }
 
+  /** Opens devices the system already knows but that were missed by the callback */
+  public void rescan() {
+    if (mManager != null) mHandler.post(() -> {
+      for (MidiDeviceInfo info : mManager.getDevices()) open(info);
+    });
+  }
+
   public void addListener(Listener l) {
     mListeners.addIfAbsent(l);
   }
