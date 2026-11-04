@@ -180,6 +180,12 @@ void GODrawstop::Reset() {
   }
 }
 
+bool GODrawstop::IsEngagedByUser() const {
+  const auto it = m_InternalStates.find(wxEmptyString);
+
+  return it != m_InternalStates.end() && it->second;
+}
+
 bool GODrawstop::CalculateResultState(bool includeDefault) const {
   bool resState = false;
 

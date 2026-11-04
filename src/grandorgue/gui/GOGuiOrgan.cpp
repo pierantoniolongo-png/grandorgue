@@ -15,6 +15,7 @@
 #include "gui/dialogs/GOMidiObjectstDialog.h"
 #include "gui/dialogs/midi-event/GOMidiEventDialog.h"
 #include "gui/dialogs/organ-settings/GOOrganSettingsDialog.h"
+#include "gui/frames/GOConsoleWindow.h"
 #include "gui/frames/GOMainWindowData.h"
 #include "gui/frames/GOStopsWindow.h"
 #include "gui/panels/GOGUIBankedGeneralsPanel.h"
@@ -99,6 +100,7 @@ void GOGuiOrgan::LoadOrganGui(GOConfigReader &cfg) {
   }
 
   m_StopWindowSizeKeeper.Load(cfg, wxT("Stops"));
+  m_ConsoleWindowSizeKeeper.Load(cfg, wxT("Console"));
 
   for (GOGUIPanelCreator *pPanelCreator : m_PanelCreators)
     pPanelCreator->CreatePanels(cfg);
@@ -117,6 +119,7 @@ void GOGuiOrgan::SyncState() {
 
 void GOGuiOrgan::SaveOrganGui(GOConfigWriter &cfg) {
   m_StopWindowSizeKeeper.Save(cfg);
+  m_ConsoleWindowSizeKeeper.Save(cfg);
 }
 
 void GOGuiOrgan::ClearOrganGui() {
@@ -259,6 +262,18 @@ void GOGuiOrgan::ShowStops() {
       GOGuiOrgan::STOPS,
       stopsWindow, // Otherwise GOStopsWindow::SyncState() wont be called
       stopsWindow);
+  }
+}
+
+void GOGuiOrgan::ShowConsole() {
+  if (!showWindow(GOGuiOrgan::CONSOLE, NULL) && mp_controller) {
+    auto consoleWindow = new GOConsoleWindow(
+      this, nullptr, m_ConsoleWindowSizeKeeper, *mp_controller);
+
+    registerWindow(
+      GOGuiOrgan::CONSOLE,
+      consoleWindow, // Otherwise GOConsoleWindow::SyncState() wont be called
+      consoleWindow);
   }
 }
 

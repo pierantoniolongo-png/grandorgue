@@ -127,6 +127,10 @@ private:
    * via RegisterSaveableObject(), so SaveOrganGui() writes it explicitly. */
   GOSizeKeeper m_StopWindowSizeKeeper;
 
+  /** Saved position/size of the console window, saved like the stops
+   * window's one */
+  GOSizeKeeper m_ConsoleWindowSizeKeeper;
+
   /*
    * lifecycle-hook bodies, in Controller's OnLoad/BeforeSave/OnSave/OnClear
    * order, then CloseOrgan() (wraps the Clear chain, called from
@@ -262,6 +266,10 @@ public:
   void ShowOrganSettingsDialog();
   void ShowMidiList();
   void ShowStops();
+
+  /** Shows the simplified console (the organ screen of the Android version)
+   */
+  void ShowConsole();
 
   /**
    * @param obj the MIDI object whose settings dialog to show

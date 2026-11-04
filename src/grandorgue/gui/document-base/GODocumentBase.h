@@ -14,7 +14,14 @@ class GODocumentView;
 
 class GODocumentBase {
 public:
-  enum WindowType { ORGAN_DIALOG, MIDI_EVENT, MIDI_LIST, STOPS, PANEL };
+  enum WindowType {
+    ORGAN_DIALOG,
+    MIDI_EVENT,
+    MIDI_LIST,
+    STOPS,
+    CONSOLE,
+    PANEL
+  };
 
 private:
   typedef struct {

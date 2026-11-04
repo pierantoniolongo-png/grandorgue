@@ -155,6 +155,7 @@ private:
   void OnMidiList(wxCommandEvent &event);
   void OnMidiWizard(wxCommandEvent &event);
   void OnStops(wxCommandEvent &event);
+  void OnConsole(wxCommandEvent &event);
 
   void OnAudioPanic(wxCommandEvent &event);
   void OnAudioMemset(wxCommandEvent &event);

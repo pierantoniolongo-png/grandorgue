@@ -4661,6 +4661,50 @@ msgstr "Impossibile aprire l'archivio %s"
 msgid "organ package %s created"
 msgstr "pacchetto d'organo %s creato"
 
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&Console"
+msgstr "&Consolle"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Big stop buttons, generals and expression pedals, like on the Android version"
+msgstr "Registri a pulsanti grandi, combinazioni e pedali d'espressione, come nella versione Android"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+#, c-format
+msgid "Console - %s"
+msgstr "Consolle - %s"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Configure MIDI"
+msgstr "Configura MIDI"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "General cancel"
+msgstr "Annulla registri"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Silence"
+msgstr "Silenzio"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+#, c-format
+msgid "Enclosure %s"
+msgstr "Cassa %s"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+#, c-format
+msgid "General %u"
+msgstr "Generale %u"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+#, c-format
+msgid "Combination %u"
+msgstr "Combinazione %u"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Organ"
+msgstr "Organo"
+
 #~ msgid "Midi-Settings for Enclosure - "
 #~ msgstr "Midi-Settings perr Enclosure - "
 

@@ -82,6 +82,12 @@ public:
   bool IsToStoreInGeneral() const { return m_IsToStoreInGeneral; }
   bool GetCombinationState() const override { return IsEngaged(); }
 
+  /**
+   * @return whether the drawstop is drawn by the player or by a combination,
+   *   not only engaged by a crescendo in the add mode
+   */
+  bool IsEngagedByUser() const;
+
   void Init(
     GOConfigReader &cfg, const wxString &group, const wxString &name) override;
 

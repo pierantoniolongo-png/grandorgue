@@ -1,3 +1,4 @@
+- Added a simplified console window (Audio/MIDI menu) with big stop buttons grouped by manual, the generals and always visible expression and crescendo pedal sliders, like the organ screen of the Android version
 - Added a MIDI setup wizard (Audio/MIDI menu) that detects the MIDI devices and learns the channels and controllers of the pedalboard, the manuals, the expression and crescendo pedals and the toe studs (e.g. a Behringer FCB1010), applying them to the current organ and to the Initial MIDI settings
 - Added mapping of manuals and enclosures to the Initial MIDI settings by their position when the ODF does not define MIDIInputNumber
 - Completed the Italian UI translation

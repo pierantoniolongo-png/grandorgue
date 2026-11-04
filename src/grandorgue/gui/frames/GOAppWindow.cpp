@@ -103,6 +103,7 @@ EVT_MENU(ID_ORGAN_EDIT, GOAppWindow::OnOrganSettings)
 EVT_MENU(ID_MIDI_LIST, GOAppWindow::OnMidiList)
 EVT_MENU(ID_MIDI_WIZARD, GOAppWindow::OnMidiWizard)
 EVT_MENU(ID_STOPS, GOAppWindow::OnStops)
+EVT_MENU(ID_CONSOLE, GOAppWindow::OnConsole)
 EVT_MENU(ID_MIDI_MONITOR, GOAppWindow::OnMidiMonitor)
 EVT_MENU(ID_AUDIO_PANIC, GOAppWindow::OnAudioPanic)
 EVT_MENU(ID_AUDIO_MEMSET, GOAppWindow::OnAudioMemset)
@@ -271,6 +272,12 @@ GOAppWindow::GOAppWindow(
     _("Detect the MIDI devices and assign keyboards, pedals and toe studs"),
     wxITEM_NORMAL);
   m_audio_menu->Append(ID_STOPS, _("Stops"), wxEmptyString, wxITEM_CHECK);
+  m_audio_menu->Append(
+    ID_CONSOLE,
+    _("&Console"),
+    _("Big stop buttons, generals and expression pedals, like on the Android "
+      "version"),
+    wxITEM_CHECK);
   m_audio_menu->AppendSeparator();
   m_audio_menu->Append(
     ID_AUDIO_STATE, _("&Sound Output State"), wxEmptyString, wxITEM_NORMAL);
@@ -853,6 +860,8 @@ void GOAppWindow::OnUpdateLoaded(wxUpdateUIEvent &event) {
       mp_organ && mp_organ->WindowExists(GOGuiOrgan::MIDI_LIST, NULL));
   else if (event.GetId() == ID_STOPS)
     event.Check(mp_organ && mp_organ->WindowExists(GOGuiOrgan::STOPS, NULL));
+  else if (event.GetId() == ID_CONSOLE)
+    event.Check(mp_organ && mp_organ->WindowExists(GOGuiOrgan::CONSOLE, NULL));
   else if (event.GetId() == ID_MIDI_LIST)
     event.Check(m_MidiMonitor);
 
@@ -1299,6 +1308,11 @@ void GOAppWindow::OnMidiWizard(wxCommandEvent &event) {
 void GOAppWindow::OnStops(wxCommandEvent &event) {
   if (mp_organ)
     mp_organ->ShowStops();
+}
+
+void GOAppWindow::OnConsole(wxCommandEvent &event) {
+  if (mp_organ)
+    mp_organ->ShowConsole();
 }
 
 void GOAppWindow::OnHelp(wxCommandEvent &event) {

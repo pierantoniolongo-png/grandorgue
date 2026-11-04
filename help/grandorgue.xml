@@ -650,6 +650,35 @@ Opens a bunch of menus and sub menus allowing to select a new tuning temperament
 	    disengaging the object in the organ
           </para>
         </sect3>
+        <sect3 id="console-window">
+          <title>Console</title>
+          <indexterm><primary>Console</primary></indexterm>
+          <para>Opens a simplified console, the same as the organ screen of
+            the Android version, that can be used instead of or together with
+            the panels of the sample set:</para>
+          <itemizedlist>
+            <listitem><para>the buttons <emphasis>Configure MIDI</emphasis>
+              (the <link linkend="midisetupwizard">MIDI setup wizard</link>),
+              <emphasis>General cancel</emphasis> and
+              <emphasis>Silence</emphasis> (Panic);</para></listitem>
+            <listitem><para>a slider with the opening in percent for every
+              enclosure of the sample set and one for the crescendo pedal with
+              its step (1 to 32). They are always visible and follow the MIDI
+              pedals, so the position of the swell box can be seen while
+              playing; they can also be moved with the mouse;</para></listitem>
+            <listitem><para>the first ten generals of the combination setter
+              and the generals of the sample set;</para></listitem>
+            <listitem><para>big stop buttons grouped by manual, the highest
+              manual first and the pedal last, followed by the elements of the
+              whole organ. A drawn stop is ivory with a red border; a stop
+              engaged only by the crescendo pedal (in the add mode) is orange.
+              Clicking a stop draws or retires it, also while the crescendo
+              keeps it engaged.</para></listitem>
+          </itemizedlist>
+          <para>The number of button columns follows the width of the
+            window, whose position and size are saved with the
+            organ settings.</para>
+        </sect3>
         <sect3>
           <title>Sound Output State</title>
           <mediaobject><imageobject><imagedata fileref="images/sound_output_state.png"/></imageobject></mediaobject>
