@@ -325,6 +325,6 @@ GOAutoCrescendo::Plan GOAutoCrescendo::computePlan(
     plan.m_NEngagedAtStep[stepI] = stepI == nSteps - 1
       ? nAll
       : std::min(
-          nRegular, (stepI * nRegular + nSpreadSteps - 1) / nSpreadSteps);
+        nRegular, (stepI * nRegular + nSpreadSteps - 1) / nSpreadSteps);
   return plan;
 }

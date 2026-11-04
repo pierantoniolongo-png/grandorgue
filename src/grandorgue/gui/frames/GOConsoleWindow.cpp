@@ -83,11 +83,11 @@ public:
 GOConsoleStopButton::GOConsoleStopButton(
   wxWindow *parent, const wxString &label, std::function<void()> onClick)
   : wxWindow(
-      parent,
-      wxID_ANY,
-      wxDefaultPosition,
-      wxSize(BUTTON_WIDTH, BUTTON_HEIGHT),
-      wxFULL_REPAINT_ON_RESIZE),
+    parent,
+    wxID_ANY,
+    wxDefaultPosition,
+    wxSize(BUTTON_WIDTH, BUTTON_HEIGHT),
+    wxFULL_REPAINT_ON_RESIZE),
     m_label(label),
     m_OnClick(onClick) {
   SetMinSize(wxSize(BUTTON_WIDTH, BUTTON_HEIGHT));
@@ -201,11 +201,11 @@ GOConsoleWindow::GOConsoleWindow(
   GOSizeKeeper &sizeKeeper,
   GOOrganController &organController)
   : wxFrame(
-      parent,
-      wxID_ANY,
-      wxString::Format(_("Console - %s"), organController.GetOrganName()),
-      wxDefaultPosition,
-      wxSize(960, 720)),
+    parent,
+    wxID_ANY,
+    wxString::Format(_("Console - %s"), organController.GetOrganName()),
+    wxDefaultPosition,
+    wxSize(960, 720)),
     GODocumentView(doc, this),
     r_SizeKeeper(sizeKeeper),
     r_OrganController(organController),

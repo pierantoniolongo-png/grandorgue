@@ -70,12 +70,12 @@ GOMidiSetupWizard::GOMidiSetupWizard(
   GOOrganController &organController,
   GOMidiSystem &midiSystem)
   : wxDialog(
-      parent,
-      wxID_ANY,
-      _("MIDI setup wizard"),
-      wxDefaultPosition,
-      wxSize(900, 680),
-      wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
+    parent,
+    wxID_ANY,
+    _("MIDI setup wizard"),
+    wxDefaultPosition,
+    wxSize(900, 680),
+    wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
     r_OrganController(organController),
     r_MidiSystem(midiSystem),
     m_LearnPos(-1),
