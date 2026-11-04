@@ -1617,7 +1617,7 @@ void GOSetter::Crescendo(int newpos, bool force) {
     const unsigned newIdx = oldIdx + 1;
 
     ++m_crescendopos;
-    changed = changed || m_crescendo[newIdx]->Push(m_state);
+    changed = m_crescendo[newIdx]->Push(m_state) || changed;
   }
 
   while (pos < m_crescendopos) {
@@ -1625,7 +1625,7 @@ void GOSetter::Crescendo(int newpos, bool force) {
 
     const unsigned newIdx = m_crescendopos + m_crescendobank * CRESCENDO_STEPS;
 
-    changed = changed || m_crescendo[newIdx]->Push(m_state);
+    changed = m_crescendo[newIdx]->Push(m_state) || changed;
   }
   // switch combination buttons off in the crescendo override mode
   if (changed && !crescendoAddMode)
