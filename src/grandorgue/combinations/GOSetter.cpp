@@ -29,6 +29,7 @@
 #include "model/GOManual.h"
 #include "yaml/go-wx-yaml.h"
 
+#include "GOAutoCrescendo.h"
 #include "GOEvent.h"
 #include "GOOrganController.h"
 #include "go_ids.h"
@@ -779,6 +780,52 @@ wxString GOSetter::GetCrescendoCmbStateName(uint8_t crescendoIdx) const {
     m_CrescendoOverrideMode[crescendoIdx], crescendoIdx);
 }
 
+void GOSetter::FillAutoCrescendoBank(unsigned crescendoIdx) {
+  const GOAutoCrescendo::Plan plan
+    = GOAutoCrescendo::computePlan(*m_OrganController, CRESCENDO_STEPS);
+  const wxString cmbStateName = crescendo_cmb_state_name(false, crescendoIdx);
+  const unsigned nElements = plan.m_ElementIndexes.size();
+
+  m_CrescendoOverrideMode[crescendoIdx] = false;
+  for (unsigned stepI = 0; stepI < CRESCENDO_STEPS; stepI++) {
+    GOGeneralCombination &cmb
+      = *m_crescendo[crescendoIdx * CRESCENDO_STEPS + stepI];
+    const unsigned nEngaged = plan.m_NEngagedAtStep[stepI];
+
+    cmb.Clear();
+    for (unsigned elementI = 0; elementI < nElements; elementI++)
+      cmb.SetElementState(
+        plan.m_ElementIndexes[elementI],
+        elementI < nEngaged ? BOOL3_TRUE : BOOL3_FALSE);
+    cmb.SetCombinationStateName(cmbStateName);
+  }
+  if (crescendoIdx == m_crescendobank)
+    m_buttons[ID_SETTER_CRESCENDO_OVERRIDE]->Display(false);
+}
+
+void GOSetter::EnsureAutoCrescendo() {
+  bool isEmpty = true;
+
+  for (unsigned stepI = 0; stepI < CRESCENDO_STEPS; stepI++)
+    isEmpty = isEmpty && m_crescendo[stepI]->IsEmpty();
+  if (isEmpty)
+    FillAutoCrescendoBank(0);
+  // A crescendo in the add mode starts from the first step: the stops it
+  // engaged at its saved position would otherwise become drawn stops when the
+  // organ starts. The next movement of the pedal restores its position.
+  if (!m_CrescendoOverrideMode[m_crescendobank] && m_crescendopos > 0)
+    Crescendo(0, true);
+}
+
+void GOSetter::FillAutoCrescendo() {
+  FillAutoCrescendoBank(m_crescendobank);
+  // the stops of the current step follow the new crescendo
+  if (!m_state.isSetActive)
+    m_crescendo[m_crescendopos + m_crescendobank * CRESCENDO_STEPS]->Push(
+      m_state);
+  NotifyCmbChanged();
+}
+
 void GOSetter::Load(GOConfigReader &cfg) {
   m_OrganController->RegisterSaveableObject(this);
 
@@ -1474,6 +1521,7 @@ void GOSetter::OnCombinationsLoaded(
       : -1;
   }
   m_CmbFileLastLoaded = yamlFile;
+  EnsureAutoCrescendo();
   m_state.m_IsModified = false;
   DisplayCmbFile(m_CmbFileLastLoaded);
 }

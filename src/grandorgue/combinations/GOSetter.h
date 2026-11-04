@@ -211,6 +211,20 @@ private:
   void Crescendo(int pos, bool force = false);
 
   /**
+   * Fills all steps of a crescendo with the automatic crescendo (see
+   * GOAutoCrescendo) and switches it to the add mode
+   * @param crescendoIdx the crescendo (0 = A)
+   */
+  void FillAutoCrescendoBank(unsigned crescendoIdx);
+
+  /**
+   * Fills the crescendo A with the automatic crescendo if it is empty and
+   * brings a crescendo in the add mode back to its first step. Called after
+   * the combinations are loaded.
+   */
+  void EnsureAutoCrescendo();
+
+  /**
    * Copy the sequencer combination
    * @param fromIdx - position of the source combination
    * @param toIdx - position of the destination combination
@@ -288,6 +302,15 @@ public:
   virtual ~GOSetter();
 
   const GOSetterState &GetState() const { return m_state; }
+
+  /** @return the current crescendo step, 0 .. 31 */
+  unsigned GetCrescendoPos() const { return m_crescendopos; }
+
+  /**
+   * Replaces the current crescendo with the automatic one: the stops enter
+   * from the softest to the loudest and the octave couplers at the last step
+   */
+  void FillAutoCrescendo();
   bool IsCmbModified() const { return m_state.m_IsModified; }
 
   /**

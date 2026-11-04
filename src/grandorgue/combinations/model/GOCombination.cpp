@@ -8,6 +8,7 @@
 #include "GOCombination.h"
 
 #include <algorithm>
+#include <cassert>
 
 #include <wx/intl.h>
 #include <wx/log.h>
@@ -364,6 +365,12 @@ void GOCombination::FromYaml(const YAML::Node &yamlNode) {
       }
     }
   }
+}
+
+void GOCombination::SetElementState(unsigned elementI, GOBool3 state) {
+  EnsureElementStatesAllocated();
+  assert(elementI < m_ElementStates.size());
+  m_ElementStates[elementI] = state;
 }
 
 bool GOCombination::FillWithCurrent(

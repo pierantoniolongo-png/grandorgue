@@ -47,6 +47,7 @@ combinations/model/GOCombination.cpp
 combinations/model/GOCombinationDefinition.cpp
 combinations/model/GODivisionalCombination.cpp
 combinations/model/GOGeneralCombination.cpp
+combinations/GOAutoCrescendo.cpp
 combinations/GODivisionalSetter.cpp
 combinations/GOSetter.cpp
 config/GOAudioDeviceConfig.cpp

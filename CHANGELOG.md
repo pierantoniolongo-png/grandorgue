@@ -1,3 +1,4 @@
+- Added an automatic crescendo: an empty crescendo A is filled with the stops from the softest to the loudest (soft flutes and strings, flutes 4', couplers, principals, high pitches, mutations, mixtures, reeds) and the octave couplers at the last step; the console window can regenerate it
 - Fixed the crescendo pedal skipping steps when it moves by more than one step at once
 - Added a simplified console window (Audio/MIDI menu) with big stop buttons grouped by manual, the generals and always visible expression and crescendo pedal sliders, like the organ screen of the Android version
 - Added a MIDI setup wizard (Audio/MIDI menu) that detects the MIDI devices and learns the channels and controllers of the pedalboard, the manuals, the expression and crescendo pedals and the toe studs (e.g. a Behringer FCB1010), applying them to the current organ and to the Initial MIDI settings

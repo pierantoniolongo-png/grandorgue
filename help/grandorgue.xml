@@ -678,6 +678,20 @@ Opens a bunch of menus and sub menus allowing to select a new tuning temperament
           <para>The number of button columns follows the width of the
             window, whose position and size are saved with the
             organ settings.</para>
+          <para><emphasis role="strong">Automatic crescendo.</emphasis> When
+            the crescendo A of the combination setter is empty (as it is for
+            every organ until it is programmed), GrandOrgue fills it
+            automatically in the add mode: the first step engages nothing, the
+            following steps add the stops from the softest to the loudest
+            (soft flutes and strings, flutes 4', the unison couplers,
+            principals, high pitches, mutations, mixtures and reeds, judged
+            from the stop names) and the last step adds the octave couplers
+            (16' and 4'). The stops drawn by the player stay drawn. The button
+            <emphasis>Automatic crescendo</emphasis> of the console window
+            replaces the current crescendo with the automatic one, for
+            example after the crescendo has been programmed by hand. When an
+            organ is loaded, a crescendo in the add mode starts from its first
+            step and follows the pedal as soon as it is moved.</para>
         </sect3>
         <sect3>
           <title>Sound Output State</title>

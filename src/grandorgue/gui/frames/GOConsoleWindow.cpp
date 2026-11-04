@@ -14,12 +14,14 @@
 #include <wx/button.h>
 #include <wx/dcclient.h>
 #include <wx/intl.h>
+#include <wx/msgdlg.h>
 #include <wx/panel.h>
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
 #include <wx/slider.h>
 #include <wx/stattext.h>
 
+#include "combinations/GOSetter.h"
 #include "combinations/control/GOGeneralButtonControl.h"
 #include "control/GOButtonControl.h"
 #include "gui/size/GOSizeKeeper.h"
@@ -226,6 +228,8 @@ GOConsoleWindow::GOConsoleWindow(
   wxButton *const pWizard = new wxButton(pRoot, wxID_ANY, _("Configure MIDI"));
   wxButton *const pCancel = new wxButton(pRoot, wxID_ANY, _("General cancel"));
   wxButton *const pPanic = new wxButton(pRoot, wxID_ANY, _("Silence"));
+  wxButton *const pAutoCrescendo
+    = new wxButton(pRoot, wxID_ANY, _("Automatic crescendo"));
 
   pWizard->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
     PostMenuCommand(ID_MIDI_WIZARD);
@@ -241,7 +245,23 @@ GOConsoleWindow::GOConsoleWindow(
   });
   pActions->Add(pWizard, 0, wxALL, 4);
   pActions->Add(pCancel, 0, wxALL, 4);
+  pAutoCrescendo->SetToolTip(
+    _("Programs the crescendo pedal: the stops enter from the softest to the "
+      "loudest, the octave couplers at the last step"));
+  pAutoCrescendo->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+    GOSetter *pSetter = r_OrganController.GetSetter();
+    const int answer = wxMessageBox(
+      _("Replace the steps of the current crescendo with the automatic "
+        "crescendo?"),
+      _("Automatic crescendo"),
+      wxYES_NO | wxICON_QUESTION,
+      this);
+
+    if (pSetter && answer == wxYES)
+      pSetter->FillAutoCrescendo();
+  });
   pActions->Add(pPanic, 0, wxALL, 4);
+  pActions->Add(pAutoCrescendo, 0, wxALL, 4);
   pRootSizer->Add(pActions, 0, wxLEFT | wxRIGHT, 6);
 
   // the expression and crescendo pedals: always visible
@@ -503,15 +523,24 @@ void GOConsoleWindow::UpdateStates() {
     general.p_Button->SetState(
       general.p_Control->IsEngaged() ? GOConsoleStopButton::ON
                                      : GOConsoleStopButton::OFF);
+  GOSetter *pSetter = r_OrganController.GetSetter();
+
   for (const PedalEntry &pedal : m_Pedals) {
     const int value = pedal.p_Enclosure->GetEnclosureValue();
-    // the crescendo of the setter has 32 steps
+    // the crescendo of the setter has 32 steps; the step really engaged is
+    // shown, also before the pedal is moved for the first time
+    const int crescendoPos
+      = pSetter ? (int)pSetter->GetCrescendoPos() : value * 32 / 128;
+    const int shownValue
+      = pedal.m_IsCrescendo && value * 32 / 128 != crescendoPos
+      ? crescendoPos * 4 + 2
+      : value;
     const wxString text = pedal.m_IsCrescendo
-      ? wxString::Format(wxT("%d/32"), value * 32 / 128 + 1)
+      ? wxString::Format(wxT("%d/32"), crescendoPos + 1)
       : wxString::Format(wxT("%d%%"), (value * 100 + 63) / 127);
 
-    if (pedal.p_Slider->GetValue() != value)
-      pedal.p_Slider->SetValue(value);
+    if (pedal.p_Slider->GetValue() != shownValue)
+      pedal.p_Slider->SetValue(shownValue);
     if (pedal.p_Value->GetLabel() != text)
       pedal.p_Value->SetLabel(text);
   }

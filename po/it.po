@@ -4705,6 +4705,18 @@ msgstr "Combinazione %u"
 msgid "Organ"
 msgstr "Organo"
 
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Automatic crescendo"
+msgstr "Crescendo automatico"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Programs the crescendo pedal: the stops enter from the softest to the loudest, the octave couplers at the last step"
+msgstr "Programma la staffa del crescendo: i registri entrano dal più dolce al più forte, le unioni d'ottava all'ultimo passo"
+
+#: src/grandorgue/gui/frames/GOConsoleWindow.cpp
+msgid "Replace the steps of the current crescendo with the automatic crescendo?"
+msgstr "Sostituire i passi del crescendo attuale con il crescendo automatico?"
+
 #~ msgid "Midi-Settings for Enclosure - "
 #~ msgstr "Midi-Settings perr Enclosure - "
 

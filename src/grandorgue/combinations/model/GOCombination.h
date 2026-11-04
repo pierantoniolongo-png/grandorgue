@@ -143,6 +143,13 @@ public:
   bool IsEmpty() const;
   GOBool3 GetElementState(unsigned no) const { return m_ElementStates[no]; }
 
+  /**
+   * Sets the state of one element of the combination
+   * @param elementI the index of the element in the combination template
+   * @param state the new state
+   */
+  void SetElementState(unsigned elementI, GOBool3 state);
+
   void Copy(const GOCombination *combination);
   void Clear();
 

@@ -63,6 +63,11 @@ public:
     const GOMidiObjectContext *pContext);
 
   bool IsVirtual() const { return m_IsVirtual; }
+  bool IsUnisonOff() const { return m_UnisonOff; }
+  unsigned GetSourceManual() const { return m_SourceManual; }
+  unsigned GetDestinationManual() const { return m_DestinationManual; }
+  /** @return the transposition of the coupled notes in semitones */
+  int GetTotalKeyshift() const { return m_Keyshift + m_DestinationKeyshift; }
   bool IsRecursive() const {
     return m_CoupleToSubsequentUnisonIntermanualCouplers;
   }
