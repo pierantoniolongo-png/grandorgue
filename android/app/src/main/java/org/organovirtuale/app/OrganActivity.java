@@ -211,6 +211,7 @@ public class OrganActivity extends Activity {
 
     root.setBackgroundColor(Ui.WOOD);
     root.setPadding(pad, pad, pad, pad);
+    Ui.fitSystemBars(root, pad);
 
     // header
     TextView title = Ui.text(this, d.optString("name"), 22, true);

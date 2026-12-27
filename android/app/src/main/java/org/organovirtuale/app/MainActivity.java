@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     int pad = Ui.dp(this, 16);
 
     root.setPadding(pad, pad, pad, pad);
+    Ui.fitSystemBars(root, pad);
     root.setBackgroundColor(Ui.WOOD);
     root.addView(Ui.text(this, "Organo Virtuale", 26, true));
     root.addView(
@@ -73,8 +74,9 @@ public class MainActivity extends Activity {
     root.addView(
         Ui.text(
             this,
-            "Collega tastiere, pedaliera e interfaccia MIDI al telefono con un adattatore USB-C (OTG) e un hub"
-                + " alimentato. Per l'audio usa il jack cuffie: il Bluetooth ha troppo ritardo per suonare.",
+            "Collega tastiere, pedaliera e interfaccia MIDI al telefono con un hub USB-C alimentato. Per l'audio"
+                + " usa il jack cuffie oppure, se il telefono non ce l'ha, una scheda audio USB o un adattatore"
+                + " USB-C/jack collegato all'hub: il Bluetooth ha troppo ritardo per suonare.",
             12,
             false),
         Ui.fill(this, 4));

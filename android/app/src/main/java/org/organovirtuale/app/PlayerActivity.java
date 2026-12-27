@@ -76,6 +76,7 @@ public class PlayerActivity extends Activity {
 
     root.setBackgroundColor(Ui.WOOD);
     root.setPadding(pad, pad, pad, pad);
+    Ui.fitSystemBars(root, pad);
     root.addView(Ui.text(this, "Lettore MIDI", 24, true));
 
     LinearLayout top = Ui.row(this);

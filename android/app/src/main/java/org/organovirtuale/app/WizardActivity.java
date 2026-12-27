@@ -212,6 +212,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
 
     root.setBackgroundColor(Ui.WOOD);
     root.setPadding(pad, pad, pad, pad);
+    Ui.fitSystemBars(root, pad);
     root.addView(Ui.text(this, "Configura MIDI", 24, true));
     mProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     mProgress.setMax(mSteps.size());

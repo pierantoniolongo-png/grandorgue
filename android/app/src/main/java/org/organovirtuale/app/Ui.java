@@ -7,7 +7,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
+import android.os.Build;
 import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -22,6 +25,35 @@ final class Ui {
   static final int RED = Color.rgb(0xb3, 0x2b, 0x1d);
 
   private Ui() {}
+
+  /**
+   * Keeps the content clear of the status bar, the navigation bar and the
+   * camera cut-out: from Android 15 the app draws edge to edge under them.
+   */
+  static void fitSystemBars(View root, int pad) {
+    root.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int left, top, right, bottom;
+
+          if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars =
+                insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+
+            left = bars.left;
+            top = bars.top;
+            right = bars.right;
+            bottom = bars.bottom;
+          } else {
+            left = insets.getSystemWindowInsetLeft();
+            top = insets.getSystemWindowInsetTop();
+            right = insets.getSystemWindowInsetRight();
+            bottom = insets.getSystemWindowInsetBottom();
+          }
+          v.setPadding(pad + left, pad + top, pad + right, pad + bottom);
+          return insets;
+        });
+    root.requestApplyInsets();
+  }
 
   static int dp(Context c, float v) {
     return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics());
