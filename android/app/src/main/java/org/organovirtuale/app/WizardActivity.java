@@ -259,6 +259,11 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     mSave.setOnClickListener(v -> save());
     row2.addView(cancel, Ui.wrap(this, 3));
     row2.addView(mSave, Ui.wrap(this, 3));
+
+    Button monitor = Ui.button(this, "Monitor MIDI");
+
+    monitor.setOnClickListener(v -> startActivity(new android.content.Intent(this, MonitorActivity.class)));
+    row2.addView(monitor, Ui.wrap(this, 3));
     root.addView(row2);
     setContentView(root);
   }

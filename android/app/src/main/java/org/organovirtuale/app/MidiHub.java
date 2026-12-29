@@ -25,7 +25,14 @@ public final class MidiHub {
     void onMidi(String device, int status, int data1, int data2);
   }
 
+  /** Receives the raw bytes of every port, for the MIDI monitor */
+  public interface RawListener {
+    void onBytes(String device, byte[] data, int offset, int count);
+  }
+
   private static MidiHub sInstance;
+  private final CopyOnWriteArrayList<RawListener> mRawListeners = new CopyOnWriteArrayList<>();
+  private final Map<Integer, String> mStates = new HashMap<>();
 
   private final MidiManager mManager;
   private final Handler mHandler;
@@ -82,6 +89,32 @@ public final class MidiHub {
     mListeners.remove(l);
   }
 
+  public void addRawListener(RawListener l) {
+    mRawListeners.addIfAbsent(l);
+  }
+
+  public void removeRawListener(RawListener l) {
+    mRawListeners.remove(l);
+  }
+
+  /** Every MIDI device the system knows, with its ports and whether the app could open it */
+  public synchronized List<String> describeDevices() {
+    List<String> result = new ArrayList<>();
+
+    if (mManager != null)
+      for (MidiDeviceInfo info : mManager.getDevices()) {
+        int type = info.getType();
+        String kind = type == MidiDeviceInfo.TYPE_USB ? "USB" : type == MidiDeviceInfo.TYPE_BLUETOOTH ? "Bluetooth" : "virtuale";
+        String state = mStates.get(info.getId());
+
+        result.add(
+            deviceName(info) + " (" + kind + ", " + info.getOutputPortCount() + " uscite verso l'app, "
+                + info.getInputPortCount() + " ingressi): "
+                + (info.getOutputPortCount() == 0 ? "non invia note" : state == null ? "non aperto" : state));
+      }
+    return result;
+  }
+
   /** Names of the connected input ports */
   public synchronized List<String> deviceNames() {
     List<String> result = new ArrayList<>();
@@ -111,6 +144,7 @@ public final class MidiHub {
           if (device == null) {
             synchronized (MidiHub.this) {
               mDevices.remove(info.getId());
+              mStates.put(info.getId(), "apertura non riuscita");
             }
             return;
           }
@@ -134,6 +168,7 @@ public final class MidiHub {
           synchronized (MidiHub.this) {
             mDevices.put(info.getId(), device);
             mNames.put(info.getId(), names);
+            mStates.put(info.getId(), names.isEmpty() ? "nessuna porta aperta" : "aperto");
           }
         },
         mHandler);
@@ -145,6 +180,7 @@ public final class MidiHub {
     synchronized (this) {
       device = mDevices.remove(info.getId());
       mNames.remove(info.getId());
+      mStates.remove(info.getId());
     }
     if (device != null) {
       try {
@@ -184,6 +220,7 @@ public final class MidiHub {
 
     @Override
     public void onSend(byte[] msg, int offset, int count, long timestamp) {
+      for (RawListener l : mRawListeners) l.onBytes(mName, msg, offset, count);
       for (int i = offset; i < offset + count; i++) {
         int b = msg[i] & 0xFF;
 

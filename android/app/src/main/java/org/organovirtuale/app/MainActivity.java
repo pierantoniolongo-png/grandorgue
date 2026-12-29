@@ -61,6 +61,11 @@ public class MainActivity extends Activity {
     mOpenLoaded = Ui.button(this, "Torna all'organo");
     mOpenLoaded.setOnClickListener(v -> startActivity(new Intent(this, OrganActivity.class)));
     buttons.addView(mOpenLoaded, Ui.wrap(this, 4));
+
+    Button monitor = Ui.button(this, "Monitor MIDI");
+
+    monitor.setOnClickListener(v -> startActivity(new Intent(this, MonitorActivity.class)));
+    buttons.addView(monitor, Ui.wrap(this, 4));
     root.addView(buttons);
 
     root.addView(Ui.text(this, "Organi installati", 18, true), Ui.fill(this, 8));
