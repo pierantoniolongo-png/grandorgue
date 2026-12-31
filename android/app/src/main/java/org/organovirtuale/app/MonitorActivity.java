@@ -26,6 +26,8 @@ public class MonitorActivity extends Activity implements MidiHub.Listener, MidiH
   private final ArrayDeque<String> mLines = new ArrayDeque<>();
   private final SimpleDateFormat mTime = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT);
   private TextView mDevices;
+  private LinearLayout mDirectBox;
+  private String mDirectSignature = "";
   private TextView mLog;
   private ScrollView mScroll;
   private boolean mIsPolling = false;
@@ -53,17 +55,26 @@ public class MonitorActivity extends Activity implements MidiHub.Listener, MidiH
 
     mDevices = Ui.text(this, "", 13, false);
     root.addView(mDevices, Ui.fill(this, 6));
+    mDirectBox = Ui.column(this);
+    root.addView(mDirectBox, Ui.fill(this, 2));
 
     LinearLayout buttons = Ui.row(this);
     Button rescan = Ui.button(this, "Cerca dispositivi");
     Button clear = Ui.button(this, "Pulisci");
     Button back = Ui.button(this, "Indietro");
 
-    rescan.setOnClickListener(v -> MidiHub.get(this).rescan());
+    rescan.setOnClickListener(
+        v -> {
+          MidiHub.get(this).rescan();
+          android.widget.Toast.makeText(this, "Ricerca dei dispositivi MIDI…", android.widget.Toast.LENGTH_SHORT).show();
+        });
     clear.setOnClickListener(
         v -> {
-          mLines.clear();
+          synchronized (mLines) {
+            mLines.clear();
+          }
           mLog.setText("");
+          android.widget.Toast.makeText(this, "Elenco dei segnali svuotato", android.widget.Toast.LENGTH_SHORT).show();
         });
     back.setOnClickListener(v -> finish());
     buttons.addView(rescan, Ui.wrap(this, 3));
@@ -121,18 +132,75 @@ public class MonitorActivity extends Activity implements MidiHub.Listener, MidiH
             for (String d : devices) sb.append("\n• ").append(d);
           }
           mDevices.setText(sb.toString());
+          refreshDirect(hub);
           mUi.postDelayed(this, 1000);
         }
       };
 
+  /** A button per USB device to read it directly, bypassing the Android MIDI service */
+  private void refreshDirect(MidiHub hub) {
+    List<android.media.midi.MidiDeviceInfo> devices = hub.usbDevices();
+    StringBuilder signature = new StringBuilder();
+
+    for (android.media.midi.MidiDeviceInfo info : devices)
+      signature.append(info.getId()).append(hub.isDirect(info) ? "+" : "-").append(';');
+    if (signature.toString().equals(mDirectSignature)) return;
+    mDirectSignature = signature.toString();
+    mDirectBox.removeAllViews();
+    if (devices.isEmpty()) return;
+    mDirectBox.addView(
+        Ui.text(
+            this,
+            "Se un dispositivo è «aperto» ma resta a 0 byte quando lo usi, prova la modalità USB diretta:"
+                + " l'app lo legge senza passare dal sistema MIDI di Android (il telefono chiede il permesso).",
+            13,
+            false));
+    for (android.media.midi.MidiDeviceInfo info : devices) {
+      boolean isDirect = hub.isDirect(info);
+      Button b =
+          Ui.button(
+              this,
+              (isDirect ? "Torna alla modalità normale: " : "Modalità USB diretta: ") + MidiHub.nameOf(info));
+
+      b.setOnClickListener(
+          v -> {
+            hub.setDirect(info, !isDirect);
+            if (isDirect)
+              android.widget.Toast.makeText(
+                      this,
+                      "Se il dispositivo non funziona più, staccalo e ricollegalo",
+                      android.widget.Toast.LENGTH_LONG)
+                  .show();
+          });
+      mDirectBox.addView(b, Ui.fill(this, 2));
+    }
+  }
+
+  private boolean mIsRefreshPending = false;
+
+  /** Adds a line; the screen is refreshed at most five times a second, so a flood of data cannot block it */
   private void add(String line) {
-    mUi.post(
-        () -> {
-          mLines.addLast(mTime.format(new Date()) + "  " + line);
-          while (mLines.size() > MAX_LINES) mLines.removeFirst();
-          mLog.setText(String.join("\n", mLines));
-          mScroll.post(() -> mScroll.fullScroll(ScrollView.FOCUS_DOWN));
-        });
+    boolean isToSchedule;
+
+    synchronized (mLines) {
+      mLines.addLast(mTime.format(new Date()) + "  " + line);
+      while (mLines.size() > MAX_LINES) mLines.removeFirst();
+      isToSchedule = !mIsRefreshPending;
+      mIsRefreshPending = true;
+    }
+    if (isToSchedule)
+      mUi.postDelayed(
+          () -> {
+            String text;
+
+            synchronized (mLines) {
+              text = String.join("\n", mLines);
+              mIsRefreshPending = false;
+            }
+            mLog.setText(text);
+            mScroll.post(() -> mScroll.fullScroll(ScrollView.FOCUS_DOWN));
+          },
+          200);
   }
 
   @Override

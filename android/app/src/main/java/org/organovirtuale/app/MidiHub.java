@@ -1,8 +1,13 @@
 // Opens every MIDI input device (USB) and delivers complete messages.
+// A USB device can also be read directly (UsbMidiDirect) when the Android
+// MIDI service opens it but passes no data, as happens with some interfaces
+// on recent Android versions.
 // License GPL-2.0 or later.
 package org.organovirtuale.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.hardware.usb.UsbDevice;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
 import android.media.midi.MidiManager;
@@ -17,7 +22,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class MidiHub {
   /** Receives complete MIDI channel messages */
@@ -31,14 +38,19 @@ public final class MidiHub {
   }
 
   private static MidiHub sInstance;
-  private final CopyOnWriteArrayList<RawListener> mRawListeners = new CopyOnWriteArrayList<>();
-  private final Map<Integer, String> mStates = new HashMap<>();
 
   private final MidiManager mManager;
   private final Handler mHandler;
+  private final SharedPreferences mDirectPrefs;
+  private final UsbMidiDirect mDirect;
   private final Map<Integer, MidiDevice> mDevices = new HashMap<>();
   private final Map<Integer, List<String>> mNames = new HashMap<>();
+  private final Map<Integer, String> mStates = new HashMap<>();
+  private final Map<Integer, MidiDeviceInfo> mInfos = new HashMap<>();
+  private final Map<String, Framer> mFramers = new ConcurrentHashMap<>();
+  private final Map<String, AtomicLong> mByteCounts = new ConcurrentHashMap<>();
   private final CopyOnWriteArrayList<Listener> mListeners = new CopyOnWriteArrayList<>();
+  private final CopyOnWriteArrayList<RawListener> mRawListeners = new CopyOnWriteArrayList<>();
 
   public static synchronized MidiHub get(Context context) {
     if (sInstance == null) sInstance = new MidiHub(context.getApplicationContext());
@@ -47,11 +59,13 @@ public final class MidiHub {
 
   private MidiHub(Context context) {
     mManager = (MidiManager) context.getSystemService(Context.MIDI_SERVICE);
+    mDirectPrefs = context.getSharedPreferences("usbdirect", Context.MODE_PRIVATE);
 
     HandlerThread thread = new HandlerThread("midi");
 
     thread.start();
     mHandler = new Handler(thread.getLooper());
+    mDirect = new UsbMidiDirect(context, mHandler, this::feedDirect, this::onDirectState);
     if (mManager != null) {
       mManager.registerDeviceCallback(
           new MidiManager.DeviceCallback() {
@@ -62,11 +76,21 @@ public final class MidiHub {
 
             @Override
             public void onDeviceRemoved(MidiDeviceInfo info) {
+              UsbDevice usb = usbDevice(info);
+
+              // claiming the interfaces for the direct reading can make the
+              // system drop the MIDI device although the USB device is still
+              // there: the direct reading goes on (an unplugged device is
+              // stopped by UsbMidiDirect itself)
+              if (usb != null && mDirect.isActive(usb)) return;
               close(info);
             }
           },
           mHandler);
-      for (MidiDeviceInfo info : mManager.getDevices()) open(info);
+      mHandler.post(
+          () -> {
+            for (MidiDeviceInfo info : mManager.getDevices()) open(info);
+          });
     }
   }
 
@@ -76,9 +100,11 @@ public final class MidiHub {
 
   /** Opens devices the system already knows but that were missed by the callback */
   public void rescan() {
-    if (mManager != null) mHandler.post(() -> {
-      for (MidiDeviceInfo info : mManager.getDevices()) open(info);
-    });
+    if (mManager != null)
+      mHandler.post(
+          () -> {
+            for (MidiDeviceInfo info : mManager.getDevices()) open(info);
+          });
   }
 
   public void addListener(Listener l) {
@@ -97,29 +123,80 @@ public final class MidiHub {
     mRawListeners.remove(l);
   }
 
-  /** Every MIDI device the system knows, with its ports and whether the app could open it */
-  public synchronized List<String> describeDevices() {
-    List<String> result = new ArrayList<>();
-
-    if (mManager != null)
-      for (MidiDeviceInfo info : mManager.getDevices()) {
-        int type = info.getType();
-        String kind = type == MidiDeviceInfo.TYPE_USB ? "USB" : type == MidiDeviceInfo.TYPE_BLUETOOTH ? "Bluetooth" : "virtuale";
-        String state = mStates.get(info.getId());
-
-        result.add(
-            deviceName(info) + " (" + kind + ", " + info.getOutputPortCount() + " uscite verso l'app, "
-                + info.getInputPortCount() + " ingressi): "
-                + (info.getOutputPortCount() == 0 ? "non invia note" : state == null ? "non aperto" : state));
-      }
-    return result;
-  }
-
   /** Names of the connected input ports */
   public synchronized List<String> deviceNames() {
     List<String> result = new ArrayList<>();
 
     for (List<String> names : mNames.values()) result.addAll(names);
+    return result;
+  }
+
+  private static UsbDevice usbDevice(MidiDeviceInfo info) {
+    Object device = info.getProperties().get(MidiDeviceInfo.PROPERTY_USB_DEVICE);
+
+    return device instanceof UsbDevice ? (UsbDevice) device : null;
+  }
+
+  private static String directKey(UsbDevice device) {
+    return device.getVendorId() + ":" + device.getProductId();
+  }
+
+  /** The USB MIDI devices that can be read directly */
+  public synchronized List<MidiDeviceInfo> usbDevices() {
+    List<MidiDeviceInfo> result = new ArrayList<>();
+
+    for (MidiDeviceInfo info : mInfos.values())
+      if (info.getType() == MidiDeviceInfo.TYPE_USB && usbDevice(info) != null) result.add(info);
+    return result;
+  }
+
+  public static String nameOf(MidiDeviceInfo info) {
+    return deviceName(info);
+  }
+
+  public boolean isDirect(MidiDeviceInfo info) {
+    UsbDevice device = usbDevice(info);
+
+    return device != null && mDirectPrefs.getBoolean(directKey(device), false);
+  }
+
+  /** Switches a USB device between the Android MIDI service and the direct USB reading */
+  public void setDirect(MidiDeviceInfo info, boolean isDirect) {
+    UsbDevice device = usbDevice(info);
+
+    if (device != null) {
+      mDirectPrefs.edit().putBoolean(directKey(device), isDirect).apply();
+      mHandler.post(
+          () -> {
+            close(info);
+            open(info);
+          });
+    }
+  }
+
+  /** Every MIDI device the system knows, with its ports, its state and the bytes received */
+  public synchronized List<String> describeDevices() {
+    List<String> result = new ArrayList<>();
+
+    if (mManager != null)
+      for (MidiDeviceInfo info : mInfos.values()) {
+        int type = info.getType();
+        String kind = type == MidiDeviceInfo.TYPE_USB ? "USB" : type == MidiDeviceInfo.TYPE_BLUETOOTH ? "Bluetooth" : "virtuale";
+        String state = mStates.get(info.getId());
+        long nBytes = 0;
+        List<String> names = mNames.get(info.getId());
+
+        if (names != null)
+          for (String n : names) {
+            AtomicLong count = mByteCounts.get(n);
+
+            nBytes += count == null ? 0 : count.get();
+          }
+        result.add(
+            deviceName(info) + " (" + kind + ", " + info.getOutputPortCount() + " porte): "
+                + (info.getOutputPortCount() == 0 ? "non invia note" : state == null ? "non aperto" : state)
+                + ", ricevuti " + nBytes + " byte");
+      }
     return result;
   }
 
@@ -132,11 +209,43 @@ public final class MidiHub {
     return name;
   }
 
+  /** The port names of a device, the same in both modes so the learned assignments stay valid */
+  private static String portName(MidiDeviceInfo info, int portNumber) {
+    return info.getOutputPortCount() > 1 ? deviceName(info) + " #" + (portNumber + 1) : deviceName(info);
+  }
+
+  private Framer framer(String name) {
+    Framer f = mFramers.get(name);
+
+    if (f == null) {
+      f = new Framer(name);
+      mFramers.put(name, f);
+    }
+    return f;
+  }
+
   private void open(final MidiDeviceInfo info) {
+    synchronized (this) {
+      mInfos.put(info.getId(), info);
+    }
     if (info.getOutputPortCount() == 0) return;
     synchronized (this) {
       if (mDevices.containsKey(info.getId())) return;
+    }
+
+    UsbDevice usb = usbDevice(info);
+
+    if (usb != null && isDirect(info)) {
+      synchronized (this) {
+        if (!mStates.containsKey(info.getId()))
+          mStates.put(info.getId(), "modalità USB diretta: in attesa del permesso");
+      }
+      mDirect.start(info.getId(), usb, info.getOutputPortCount(), cable -> portName(info, cable));
+      return;
+    }
+    synchronized (this) {
       mDevices.put(info.getId(), null);
+      mStates.put(info.getId(), "apertura in corso");
     }
     mManager.openDevice(
         info,
@@ -149,9 +258,7 @@ public final class MidiHub {
             return;
           }
 
-          String base = deviceName(info);
           List<String> names = new ArrayList<>();
-          int nOutputs = info.getOutputPortCount();
 
           for (MidiDeviceInfo.PortInfo port : info.getPorts()) {
             if (port.getType() != MidiDeviceInfo.PortInfo.TYPE_OUTPUT) continue;
@@ -160,9 +267,9 @@ public final class MidiHub {
 
             if (out == null) continue;
 
-            String name = nOutputs > 1 ? base + " #" + (port.getPortNumber() + 1) : base;
+            String name = portName(info, port.getPortNumber());
 
-            out.connect(new Framer(name));
+            out.connect(framer(name));
             names.add(name);
           }
           synchronized (MidiHub.this) {
@@ -182,12 +289,29 @@ public final class MidiHub {
       mNames.remove(info.getId());
       mStates.remove(info.getId());
     }
+
+    UsbDevice usb = usbDevice(info);
+
+    if (usb != null) mDirect.stop(usb.getDeviceName());
     if (device != null) {
       try {
         device.close();
       } catch (IOException ignored) {
         // already gone
       }
+    }
+  }
+
+  /** Called by the direct USB reading with the bytes of one cable */
+  private void feedDirect(String name, byte[] data, int offset, int count) {
+    framer(name).onSend(data, offset, count, 0);
+  }
+
+  /** Called by the direct USB reading when a device is opened or fails */
+  private void onDirectState(int id, String state, List<String> names) {
+    synchronized (this) {
+      if (names != null) mNames.put(id, names);
+      mStates.put(id, state);
     }
   }
 
@@ -198,14 +322,17 @@ public final class MidiHub {
   /** Splits the byte stream of one port into messages (running status aware) */
   private final class Framer extends MidiReceiver {
     private final String mName;
+    private final AtomicLong mCount;
     private int mRunning = 0;
-    private int mCount = 0;
+    private int mNData = 0;
     private int mNeeded = 0;
     private final int[] mData = new int[2];
     private boolean mIsSysex = false;
 
     Framer(String name) {
       mName = name;
+      mCount = new AtomicLong();
+      mByteCounts.put(name, mCount);
     }
 
     private int lengthFor(int status) {
@@ -219,7 +346,8 @@ public final class MidiHub {
     }
 
     @Override
-    public void onSend(byte[] msg, int offset, int count, long timestamp) {
+    public synchronized void onSend(byte[] msg, int offset, int count, long timestamp) {
+      mCount.addAndGet(count);
       for (RawListener l : mRawListeners) l.onBytes(mName, msg, offset, count);
       for (int i = offset; i < offset + count; i++) {
         int b = msg[i] & 0xFF;
@@ -239,16 +367,16 @@ public final class MidiHub {
         }
         if (b >= 0x80) {
           mRunning = b;
-          mCount = 0;
+          mNData = 0;
           mNeeded = lengthFor(b);
           if (b >= 0xF0) mRunning = 0;
           continue;
         }
         if (mRunning == 0) continue;
-        mData[mCount++] = b;
-        if (mCount >= mNeeded) {
+        mData[mNData++] = b;
+        if (mNData >= mNeeded) {
           dispatch(mName, mRunning, mData[0], mNeeded > 1 ? mData[1] : 0);
-          mCount = 0;
+          mNData = 0;
         }
       }
     }
