@@ -27,6 +27,7 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
   private static final int KIND_TOE = 2;
   private static final int KIND_GC = 3;
   private static final int KIND_CRESCENDO = 4;
+  private static final int KIND_COMBINATION = 5;
 
   private static final class Step {
     final int kind;
@@ -50,7 +51,9 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
               ? MidiMapping.enclosureKey(index)
               : kind == KIND_TOE
                   ? MidiMapping.toeStudKey(index)
-                  : kind == KIND_CRESCENDO ? MidiMapping.CRESCENDO_KEY : MidiMapping.GC_KEY;
+                  : kind == KIND_COMBINATION
+                      ? MidiMapping.combinationKey(index)
+                      : kind == KIND_CRESCENDO ? MidiMapping.CRESCENDO_KEY : MidiMapping.GC_KEY;
     }
 
     /** Learns a continuous controller (an expression pedal) */
@@ -181,15 +184,33 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       s.source = map.crescendo();
       mSteps.add(s);
     }
-    for (int i = 0; gens != null && i < gens.length() && i < MidiMapping.MAX_TOE_STUDS; i++) {
+    // the adjustable combinations first, then the generals of the organ
+    for (int i = 0; i < Combinations.NAMES.length; i++) {
+      Step s =
+          new Step(
+              KIND_COMBINATION,
+              i,
+              "Pedaletto " + (i + 1) + ": combinazione " + Combinations.NAMES[i],
+              "Premi il pedaletto (pulsante a pedale) che deve richiamare la combinazione "
+                  + Combinations.NAMES[i] + ". Sulla FCB1010 premi il pulsante " + (i + 1)
+                  + ". Se non ti serve, tocca «Salta».");
+
+      s.source = map.combination(i);
+      mSteps.add(s);
+    }
+    for (int i = 0;
+        gens != null && i < gens.length() && Combinations.NAMES.length + i < MidiMapping.MAX_TOE_STUDS;
+        i++) {
       JSONObject g = gens.optJSONObject(i);
+      int number = Combinations.NAMES.length + i + 1;
       Step s =
           new Step(
               KIND_TOE,
               g.optInt("id"),
-              "Pedaletto " + (i + 1) + ": combinazione " + g.optString("name"),
+              "Pedaletto " + number + ": combinazione " + g.optString("name"),
               "Premi il pedaletto (pulsante a pedale) che deve richiamare la combinazione \""
-                  + g.optString("name") + "\". Sulla FCB1010 premi il pulsante " + (i + 1) + ".");
+                  + g.optString("name") + "\" dell'organo. Sulla FCB1010 premi il pulsante " + number
+                  + ". Se non ti serve, tocca «Salta».");
 
       s.source = map.toeStud(g.optInt("id"));
       mSteps.add(s);
@@ -334,11 +355,19 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     } else if (s.isPedal() && isUsableCc) {
       owner = findOwner(device, ch, MidiMapping.TYPE_CC, d1, mPos);
       if (owner < 0) found = new MidiMapping.Source(device, ch, MidiMapping.TYPE_CC, d1);
-    } else if (s.kind == KIND_TOE || s.kind == KIND_GC) {
+    } else if (s.kind == KIND_TOE || s.kind == KIND_GC || s.kind == KIND_COMBINATION) {
       int t = type == 0xC0 ? MidiMapping.TYPE_PC : isNoteOn ? MidiMapping.TYPE_NOTE : (isUsableCc && d2 > 0) ? MidiMapping.TYPE_CC : -1;
 
       if (t >= 0) {
         owner = findOwner(device, ch, t, d1, mPos);
+
+        int ownerKind = owner >= 0 ? mSteps.get(owner).kind : -1;
+
+        // a toe stud moves from another toe stud step (an older assignment)
+        if (ownerKind == KIND_TOE || ownerKind == KIND_GC || ownerKind == KIND_COMBINATION) {
+          mSteps.get(owner).source = null;
+          owner = -1;
+        }
         if (owner < 0) found = new MidiMapping.Source(device, ch, t, d1);
       }
     }

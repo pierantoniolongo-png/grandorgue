@@ -55,6 +55,11 @@ public:
   std::vector<int> enclosureValues() const;
   /** The crescendo step engaged and the number of steps */
   std::vector<int> crescendoState() const;
+  /**
+   * The input drawstops the crescendo engages at a level, used to prepare
+   * the combinations PP .. FF
+   */
+  std::vector<int> crescendoDrawstopsAt(int level) const;
   int activeVoices() const { return m_activeVoices.load(); }
 
   // audio thread

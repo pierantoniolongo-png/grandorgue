@@ -110,6 +110,10 @@ JNI_FN(jintArray, enclosureValues)(JNIEnv *env, jclass) {
   return to_int_array(env, engine().enclosureValues());
 }
 
+JNI_FN(jintArray, crescendoDrawstopsAt)(JNIEnv *env, jclass, jint level) {
+  return to_int_array(env, engine().crescendoDrawstopsAt(level));
+}
+
 JNI_FN(jintArray, crescendoState)(JNIEnv *env, jclass) {
   return to_int_array(env, engine().crescendoState());
 }

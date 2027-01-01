@@ -86,6 +86,8 @@ public final class MidiMapping implements MidiHub.Listener {
   private final Map<Integer, Source> mKeyboards = new HashMap<>(); // ODF manual -> source
   private final Map<Integer, Source> mEnclosures = new HashMap<>();
   private final Map<Integer, Source> mToeStuds = new HashMap<>(); // general index -> source
+  private final Map<Integer, Source> mCombinations = new HashMap<>(); // PP .. FF -> source
+  private final Context mContext;
   private Source mGeneralCancel;
   private Source mCrescendo;
   private volatile LearnListener mLearner;
@@ -100,6 +102,7 @@ public final class MidiMapping implements MidiHub.Listener {
   }
 
   private MidiMapping(Context context) {
+    mContext = context;
     mPrefs = context.getSharedPreferences("midi", Context.MODE_PRIVATE);
     load();
   }
@@ -108,6 +111,7 @@ public final class MidiMapping implements MidiHub.Listener {
     mKeyboards.clear();
     mEnclosures.clear();
     mToeStuds.clear();
+    mCombinations.clear();
     mGeneralCancel = null;
     mCrescendo = null;
     for (Map.Entry<String, ?> e : mPrefs.getAll().entrySet()) {
@@ -119,6 +123,7 @@ public final class MidiMapping implements MidiHub.Listener {
         if (key.startsWith("kbd.")) mKeyboards.put(Integer.parseInt(key.substring(4)), s);
         else if (key.startsWith("encl.")) mEnclosures.put(Integer.parseInt(key.substring(5)), s);
         else if (key.startsWith("toe.")) mToeStuds.put(Integer.parseInt(key.substring(4)), s);
+        else if (key.startsWith("comb.")) mCombinations.put(Integer.parseInt(key.substring(5)), s);
         else if (key.equals("gc")) mGeneralCancel = s;
         else if (key.equals("cresc")) mCrescendo = s;
       } catch (NumberFormatException ignored) {
@@ -137,6 +142,10 @@ public final class MidiMapping implements MidiHub.Listener {
 
   public synchronized Source toeStud(int index) {
     return mToeStuds.get(index);
+  }
+
+  public synchronized Source combination(int index) {
+    return mCombinations.get(index);
   }
 
   public synchronized Source generalCancel() {
@@ -162,6 +171,11 @@ public final class MidiMapping implements MidiHub.Listener {
 
   public static String toeStudKey(int index) {
     return "toe." + index;
+  }
+
+  /** Preference key of a combination PP .. FF */
+  public static String combinationKey(int index) {
+    return "comb." + index;
   }
 
   public static final String GC_KEY = "gc";
@@ -240,6 +254,9 @@ public final class MidiMapping implements MidiHub.Listener {
   private void triggerButtons(String device, int ch, int type, int number) {
     for (Map.Entry<Integer, Source> e : mToeStuds.entrySet())
       if (e.getValue().matches(device, ch, type, number)) NativeEngine.general(e.getKey());
+    for (Map.Entry<Integer, Source> e : mCombinations.entrySet())
+      if (e.getValue().matches(device, ch, type, number) && OrganState.isLoaded())
+        Combinations.get(mContext).recall(e.getKey());
     if (mGeneralCancel != null && mGeneralCancel.matches(device, ch, type, number))
       NativeEngine.generalCancel();
   }

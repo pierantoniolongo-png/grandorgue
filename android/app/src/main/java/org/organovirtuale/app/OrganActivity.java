@@ -46,6 +46,8 @@ public class OrganActivity extends Activity {
 
   private final Map<Integer, Gauge> mEnclosureGauges = new HashMap<>();
   private Gauge mCrescendoGauge;
+  private final Button[] mCombinationButtons = new Button[Combinations.NAMES.length];
+  private int mCombinationTick = 0;
   private Button mSongPlay;
   private Button mSongStop;
   private TextView mSongInfo;
@@ -92,6 +94,10 @@ public class OrganActivity extends Activity {
           if (!mIsPolling) return;
           syncStates();
           syncGauges();
+          if (mCombinationTick-- <= 0) {
+            syncCombinations();
+            mCombinationTick = 4;
+          }
           syncSong();
           List<String> devices = MidiHub.get(OrganActivity.this).deviceNames();
 
@@ -126,6 +132,48 @@ public class OrganActivity extends Activity {
     b.setTag(state == 1);
     b.setBackground(Ui.rounded(bg, Ui.dp(this, 22), border));
     b.setTextColor(state == 0 ? Ui.IVORY : Color.BLACK);
+  }
+
+  /** Lights the combination whose stops are drawn now */
+  private void syncCombinations() {
+    java.util.Set<Integer> drawn = Combinations.drawnNow();
+    Combinations c = Combinations.get(this);
+
+    for (int i = 0; i < mCombinationButtons.length; i++) {
+      Button b = mCombinationButtons[i];
+
+      if (b != null) {
+        boolean isCurrent = !drawn.isEmpty() && drawn.equals(c.drawstops(i));
+
+        b.setBackground(Ui.rounded(isCurrent ? Ui.STOP_ON : Ui.IVORY, Ui.dp(this, 8), isCurrent ? Ui.RED : Ui.WOOD_LIGHT));
+      }
+    }
+  }
+
+  private void showCombinationMenu(int index) {
+    Combinations c = Combinations.get(this);
+    String name = Combinations.NAMES[index];
+    String state = c.isStored(index) ? "memorizzata da te" : "automatica (dal crescendo)";
+
+    new AlertDialog.Builder(this)
+        .setTitle("Combinazione " + name)
+        .setMessage("Ora è " + state + ".")
+        .setPositiveButton(
+            "Memorizza i registri inseriti",
+            (dlg, w) -> {
+              c.store(index, Combinations.drawnNow());
+              mCombinationTick = 0;
+              android.widget.Toast.makeText(this, "Combinazione " + name + " memorizzata", android.widget.Toast.LENGTH_SHORT)
+                  .show();
+            })
+        .setNeutralButton(
+            "Torna automatica",
+            (dlg, w) -> {
+              c.reset(index);
+              mCombinationTick = 0;
+            })
+        .setNegativeButton("Annulla", null)
+        .show();
   }
 
   private void syncSong() {
@@ -316,6 +364,35 @@ public class OrganActivity extends Activity {
 
     // volume
     body.addView(slider("Volume", 30, 100, v -> NativeEngine.setMasterGain(v / 100f)));
+
+    // the adjustable combinations PP .. FF
+    body.addView(Ui.text(this, "Combinazioni", 16, true), Ui.fill(this, 4));
+    body.addView(
+        Ui.text(this, "Tocca per richiamare; tieni premuto per memorizzare i registri inseriti ora.", 12, false));
+
+    LinearLayout combinations = Ui.row(this);
+
+    for (int i = 0; i < Combinations.NAMES.length; i++) {
+      final int index = i;
+      Button b = Ui.button(this, Combinations.NAMES[i]);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f);
+
+      lp.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+      b.setTextSize(18);
+      b.setOnClickListener(
+          v -> {
+            Combinations.get(this).recall(index);
+            mCombinationTick = 0;
+          });
+      b.setOnLongClickListener(
+          v -> {
+            showCombinationMenu(index);
+            return true;
+          });
+      combinations.addView(b, lp);
+      mCombinationButtons[i] = b;
+    }
+    body.addView(combinations);
 
     // generals
     JSONArray gens = d.optJSONArray("generals");

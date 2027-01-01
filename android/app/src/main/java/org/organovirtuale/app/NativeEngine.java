@@ -37,6 +37,9 @@ public final class NativeEngine {
   /** {engaged step, number of steps} (empty while loading) */
   static native int[] crescendoState();
 
+  /** The drawstops the crescendo engages at a level (1 .. number of steps) */
+  static native int[] crescendoDrawstopsAt(int level);
+
   static native void general(int id);
 
   static native void generalCancel();

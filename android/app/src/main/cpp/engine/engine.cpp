@@ -219,6 +219,8 @@ public:
   int crescendoTotal() const { return m_crescLevels; }
   /** Names of the crescendo steps, softest first */
   std::vector<std::string> crescendoNames() const;
+  /** The input drawstops engaged at a crescendo level */
+  std::vector<int> crescendoInputsAt(int level) const;
 
   void note(int manual, int note, bool isOn);
   void drawstop(int id, bool isOn);
@@ -564,6 +566,15 @@ int Runtime::crescendoItemsAt(int level) const {
     count = nSpreadLevels > 0 ? std::min(nSpread, (level * nSpread + nSpreadLevels - 1) / nSpreadLevels) : 0;
   }
   return count;
+}
+
+std::vector<int> Runtime::crescendoInputsAt(int level) const {
+  std::vector<int> inputs;
+  const int count = std::min((int)m_crescItems.size(), crescendoItemsAt(std::max(0, level)));
+
+  for (int i = 0; i < count; i++)
+    inputs.insert(inputs.end(), m_crescItems[(size_t)i].inputs.begin(), m_crescItems[(size_t)i].inputs.end());
+  return inputs;
 }
 
 std::vector<std::string> Runtime::crescendoNames() const {
@@ -1244,6 +1255,19 @@ std::vector<int> Engine::enclosureValues() const {
     }
   }
   return values;
+}
+
+std::vector<int> Engine::crescendoDrawstopsAt(int level) const {
+  std::vector<int> inputs;
+  std::unique_lock<std::mutex> lock(m_loadMutex, std::try_to_lock);
+
+  if (lock.owns_lock()) {
+    Runtime *rt = m_runtime.load();
+
+    if (rt)
+      inputs = rt->crescendoInputsAt(level);
+  }
+  return inputs;
 }
 
 std::vector<int> Engine::crescendoState() const {
