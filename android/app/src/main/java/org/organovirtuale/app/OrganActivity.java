@@ -153,7 +153,8 @@ public class OrganActivity extends Activity {
   private void showCombinationMenu(int index) {
     Combinations c = Combinations.get(this);
     String name = Combinations.NAMES[index];
-    String state = c.isStored(index) ? "memorizzata da te" : "automatica (dal crescendo)";
+    boolean isDynamic = index < Combinations.N_DYNAMICS;
+    String state = c.isStored(index) ? "memorizzata da te" : isDynamic ? "automatica (dal crescendo)" : "vuota";
 
     new AlertDialog.Builder(this)
         .setTitle("Combinazione " + name)
@@ -167,7 +168,7 @@ public class OrganActivity extends Activity {
                   .show();
             })
         .setNeutralButton(
-            "Torna automatica",
+            isDynamic ? "Torna automatica" : "Svuota",
             (dlg, w) -> {
               c.reset(index);
               mCombinationTick = 0;
@@ -365,14 +366,18 @@ public class OrganActivity extends Activity {
     // volume
     body.addView(slider("Volume", 30, 100, v -> NativeEngine.setMasterGain(v / 100f)));
 
-    // the adjustable combinations PP .. FF
-    body.addView(Ui.text(this, "Combinazioni", 16, true), Ui.fill(this, 4));
+    // the adjustable combinations: PP .. FF, then the free ones 1 .. 5
+    body.addView(Ui.text(this, "Combinazioni aggiustabili", 16, true), Ui.fill(this, 4));
     body.addView(
         Ui.text(this, "Tocca per richiamare; tieni premuto per memorizzare i registri inseriti ora.", 12, false));
 
     LinearLayout combinations = Ui.row(this);
 
     for (int i = 0; i < Combinations.NAMES.length; i++) {
+      if (i == Combinations.N_DYNAMICS) {
+        body.addView(combinations);
+        combinations = Ui.row(this);
+      }
       final int index = i;
       Button b = Ui.button(this, Combinations.NAMES[i]);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f);
@@ -393,26 +398,8 @@ public class OrganActivity extends Activity {
       mCombinationButtons[i] = b;
     }
     body.addView(combinations);
-
-    // generals
-    JSONArray gens = d.optJSONArray("generals");
-
-    if (gens != null && gens.length() > 0) {
-      body.addView(Ui.text(this, "Combinazioni generali", 16, true), Ui.fill(this, 4));
-
-      GridLayout grid = new GridLayout(this);
-
-      grid.setColumnCount(Math.max(4, columns() + 2));
-      for (int i = 0; i < gens.length(); i++) {
-        JSONObject g = gens.optJSONObject(i);
-        final int id = g.optInt("id");
-        Button b = Ui.button(this, g.optString("name"));
-
-        b.setOnClickListener(v -> NativeEngine.general(id));
-        grid.addView(b);
-      }
-      body.addView(grid);
-    }
+    // the fixed generals of the sample set are not shown: the adjustable
+    // combinations take their place
 
     // drawstops: the highest manual first, the pedal last, like on a console
     JSONArray all = d.optJSONArray("drawstops");

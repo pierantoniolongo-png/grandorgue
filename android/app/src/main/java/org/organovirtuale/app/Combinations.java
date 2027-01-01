@@ -1,7 +1,8 @@
-// The adjustable combinations PP, P, MF, F, FF of the loaded organ: each one
-// stores the drawn stops and recalls them. Until a combination is stored by
-// the player it takes the stops of the automatic crescendo at 20, 40, 60, 80
-// and 100% (the octave couplers excluded).
+// The adjustable combinations of the loaded organ: PP, P, MF, F, FF and the
+// free combinations 1 .. 5. Each one stores the drawn stops and recalls them.
+// Until PP .. FF are stored by the player they take the stops of the
+// automatic crescendo at 20, 40, 60, 80 and 100% (the octave couplers
+// excluded); the free combinations start empty.
 // License GPL-2.0 or later.
 package org.organovirtuale.app;
 
@@ -14,7 +15,9 @@ import java.util.List;
 import java.util.Set;
 
 public final class Combinations {
-  public static final String[] NAMES = {"PP", "P", "MF", "F", "FF"};
+  public static final String[] NAMES = {"PP", "P", "MF", "F", "FF", "1", "2", "3", "4", "5"};
+  /** PP .. FF have an automatic content, the free combinations start empty */
+  public static final int N_DYNAMICS = 5;
   private static final float[] CRESCENDO_SHARE = {0.2f, 0.4f, 0.6f, 0.8f, 1.0f};
 
   private static Combinations sInstance;
@@ -49,11 +52,11 @@ public final class Combinations {
       if (stored != null) {
         for (String id : stored.split(","))
           if (!id.isEmpty()) result.add(Integer.parseInt(id));
-      } else {
+      } else if (index < N_DYNAMICS) {
         int[] state = NativeEngine.crescendoState();
         int nLevels = state.length == 2 ? state[1] : 0;
         // FF: everything but the octave couplers of the last level
-        int level = index == NAMES.length - 1 ? nLevels - 1 : Math.round(nLevels * CRESCENDO_SHARE[index]);
+        int level = index == N_DYNAMICS - 1 ? nLevels - 1 : Math.round(nLevels * CRESCENDO_SHARE[index]);
 
         for (int id : NativeEngine.crescendoDrawstopsAt(level)) result.add(id);
       }
@@ -69,7 +72,7 @@ public final class Combinations {
     mPrefs.edit().putString(key(index), sb.toString()).apply();
   }
 
-  /** Goes back to the automatic combination */
+  /** Goes back to the automatic combination (PP .. FF) or empties a free one */
   public void reset(int index) {
     mPrefs.edit().remove(key(index)).apply();
   }

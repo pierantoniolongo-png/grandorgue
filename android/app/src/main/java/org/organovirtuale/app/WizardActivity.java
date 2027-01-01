@@ -132,7 +132,6 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     MidiMapping map = MidiMapping.get(this);
     JSONArray manuals = d.optJSONArray("manuals");
     JSONArray encl = d.optJSONArray("enclosures");
-    JSONArray gens = d.optJSONArray("generals");
 
     for (int i = 0; manuals != null && i < manuals.length(); i++) {
       JSONObject m = manuals.optJSONObject(i);
@@ -184,8 +183,8 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
       s.source = map.crescendo();
       mSteps.add(s);
     }
-    // the adjustable combinations first, then the generals of the organ
-    for (int i = 0; i < Combinations.NAMES.length; i++) {
+    // the adjustable combinations, one for each of the ten buttons of the FCB1010
+    for (int i = 0; i < Combinations.NAMES.length && i < MidiMapping.MAX_TOE_STUDS; i++) {
       Step s =
           new Step(
               KIND_COMBINATION,
@@ -196,23 +195,6 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
                   + ". Se non ti serve, tocca «Salta».");
 
       s.source = map.combination(i);
-      mSteps.add(s);
-    }
-    for (int i = 0;
-        gens != null && i < gens.length() && Combinations.NAMES.length + i < MidiMapping.MAX_TOE_STUDS;
-        i++) {
-      JSONObject g = gens.optJSONObject(i);
-      int number = Combinations.NAMES.length + i + 1;
-      Step s =
-          new Step(
-              KIND_TOE,
-              g.optInt("id"),
-              "Pedaletto " + number + ": combinazione " + g.optString("name"),
-              "Premi il pedaletto (pulsante a pedale) che deve richiamare la combinazione \""
-                  + g.optString("name") + "\" dell'organo. Sulla FCB1010 premi il pulsante " + number
-                  + ". Se non ti serve, tocca «Salta».");
-
-      s.source = map.toeStud(g.optInt("id"));
       mSteps.add(s);
     }
 
@@ -412,6 +394,11 @@ public class WizardActivity extends Activity implements MidiMapping.LearnListene
     Map<String, MidiMapping.Source> all = new HashMap<>();
 
     for (Step s : mSteps) all.put(s.key(), s.source);
+    // the fixed generals of the organ are no longer played from the toe studs
+    JSONArray gens = OrganState.description.optJSONArray("generals");
+
+    for (int i = 0; gens != null && i < gens.length(); i++)
+      all.put(MidiMapping.toeStudKey(gens.optJSONObject(i).optInt("id")), null);
     MidiMapping.get(this).save(all);
     setResult(RESULT_OK);
     finish();
